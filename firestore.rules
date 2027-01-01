@@ -1,0 +1,2534 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 1: Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Primitives & 4-Tier RBAC Identity Helpers
+    // Hierarchy: super_admin (4) > admin (3) > data_operator (2) > client (1)
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() >= 3
+        && request.auth.token.email.size() <= 200;
+    }
+
+    function isVerifiedGmailClient() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower().matches('^[^@\\s]+@gmail\\.com$');
+    }
+
+    function emailDocId(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email.lower() == 'ryvtex@gmail.com';
+    }
+
+    function isActiveStaffDocWithRole(docData, allowedRoles) {
+      return docData.active == true && docData.role in allowedRoles;
+    }
+
+    function hasAnyActiveStaffRole(allowedRoles) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/staffRoles/$(emailDocId(request.auth.token.email)))
+        && isActiveStaffDocWithRole(
+          get(/databases/$(database)/documents/staffRoles/$(emailDocId(request.auth.token.email))).data,
+          allowedRoles
+        );
+    }
+
+    function isSuperAdmin() {
+      return isBootstrappedSuperAdmin() || hasAnyActiveStaffRole(['super_admin']);
+    }
+
+    function isAdmin() {
+      return isBootstrappedSuperAdmin()
+        || hasAnyActiveStaffRole(['super_admin', 'admin'])
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isDataOperator() {
+      return isBootstrappedSuperAdmin()
+        || hasAnyActiveStaffRole(['super_admin', 'admin', 'data_operator'])
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isPartyPortalOwner(partyData) {
+      return partyData.portalEnabled == true
+        && 'portalGmail' in partyData
+        && partyData.portalGmail is string
+        && partyData.portalGmail.lower() == request.auth.token.email.lower();
+    }
+
+    function isPartyAgentOwner(partyData) {
+      return 'agentPortalEnabled' in partyData
+        && partyData.agentPortalEnabled == true
+        && 'agentPortalGmail' in partyData
+        && partyData.agentPortalGmail is string
+        && partyData.agentPortalGmail.lower() == request.auth.token.email.lower();
+    }
+
+    function isRecordAgentOwner(rec) {
+      return isVerifiedGmailClient()
+        && 'agentPortalEnabled' in rec
+        && rec.agentPortalEnabled == true
+        && 'agentPortalGmail' in rec
+        && rec.agentPortalGmail == request.auth.token.email.lower();
+    }
+
+    function isValidOptionalAgentLink(data) {
+      return (!('agentId' in data) || (data.agentId is string && data.agentId.size() <= 128 && (data.agentId == '' || isValidId(data.agentId))))
+        && (!('agentName' in data) || isBoundedString(data.agentName, 0, 120))
+        && (!('agentPortalGmail' in data) || isValidOptionalGmail(data.agentPortalGmail))
+        && (!('agentPortalEnabled' in data) || data.agentPortalEnabled is bool);
+    }
+
+    function canCreateSalesOrderWithParty(data, partyData) {
+      return (!('accountStatus' in partyData) || partyData.accountStatus != 'Suspended')
+        && (
+          (
+            isVerifiedGmailClient()
+            && data.status == 'Draft'
+            && data.placedByRole == 'client'
+            && data.partyPortalGmail == request.auth.token.email.lower()
+            && data.portalEnabled == true
+            && data.totalDispatchedQty == 0
+            && data.invoiceNumber == ''
+            && data.lrNumber == ''
+            && isPartyPortalOwner(partyData)
+          )
+          || (
+            isVerifiedGmailClient()
+            && data.status == 'Draft'
+            && data.placedByRole == 'client'
+            && 'agentPortalEnabled' in data
+            && data.agentPortalEnabled == true
+            && 'agentPortalGmail' in data
+            && data.agentPortalGmail == request.auth.token.email.lower()
+            && data.totalDispatchedQty == 0
+            && data.invoiceNumber == ''
+            && data.lrNumber == ''
+            && isPartyAgentOwner(partyData)
+          )
+          || isAdmin()
+          || (
+            isDataOperator()
+            && data.placedByRole == 'data_operator'
+            && (data.status == 'Draft' || data.status == 'Open')
+            && data.invoiceNumber == ''
+            && data.toleranceClosed == false
+          )
+        );
+    }
+
+    function canCreateTicketWithParty(data, partyData) {
+      return (
+          isVerifiedGmailClient()
+          && data.status == 'Open'
+          && data.raisedByRole == 'client'
+          && data.partyPortalGmail == request.auth.token.email.lower()
+          && data.portalEnabled == true
+          && (!('resolutionSummary' in data) || data.resolutionSummary == '')
+          && isPartyPortalOwner(partyData)
+        )
+        || (
+          isVerifiedGmailClient()
+          && data.status == 'Open'
+          && data.raisedByRole == 'client'
+          && 'agentPortalEnabled' in data
+          && data.agentPortalEnabled == true
+          && 'agentPortalGmail' in data
+          && data.agentPortalGmail == request.auth.token.email.lower()
+          && (!('resolutionSummary' in data) || data.resolutionSummary == '')
+          && isPartyAgentOwner(partyData)
+        )
+        || isAdmin()
+        || (
+          isDataOperator()
+          && data.raisedByRole == 'data_operator'
+        );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmailFormat(val) {
+      return val is string
+        && val.size() >= 3
+        && val.size() <= 200
+        && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidOptionalGmail(val) {
+      return val is string
+        && val.size() <= 200
+        && (val == '' || val.lower().matches('^[^@\\s]+@gmail\\.com$'));
+    }
+
+    function isBoundedMapList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || listVal[0] is map);
+    }
+
+    function isBoundedStringList(listVal, maxLen) {
+      return listVal is list
+        && listVal.size() <= maxLen
+        && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    function isValidStaffRole(r) {
+      return r == 'super_admin' || r == 'admin' || r == 'data_operator';
+    }
+
+    function isValidUserRole(r) {
+      return isValidStaffRole(r) || r == 'client';
+    }
+
+    function callerHoldsRole(roleName) {
+      return roleName == 'client'
+        || (roleName == 'data_operator' && isDataOperator())
+        || (roleName == 'admin' && isAdmin())
+        || (roleName == 'super_admin' && isSuperAdmin());
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Pillar 2: Anti-Update-Gap)
+    // =========================================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'role', 'companyName', 'currency', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'companyName', 'currency',
+          'totpEnabled', 'totpEnrolledAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && isBoundedString(data.email, 3, 200)
+        && isBoundedString(data.displayName, 1, 120)
+        && isValidUserRole(data.role)
+        && isBoundedString(data.companyName, 0, 120)
+        && (data.currency == 'INR' || data.currency == 'USD')
+        && (!('totpEnabled' in data) || data.totpEnabled is bool)
+        && (!('totpEnrolledAt' in data) || isBoundedString(data.totpEnrolledAt, 0, 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWarpBeamStatus(status) {
+      return status in ['In Stock', 'Loaded on Powerloom', 'Completed'];
+    }
+
+    function isValidWarpLengthUnit(unit) {
+      return unit in ['Mtr', 'Yds'];
+    }
+
+    function isValidWarpBeam(data) {
+      return data.keys().hasAll([
+          'id', 'beamNumber', 'warpNumber', 'beamDate', 'millUnit', 'status',
+          'quantityPairs', 'length', 'lengthUnit', 'grossWeight', 'beamPipeWeight', 'netWeight',
+          'reedSpace', 'noOfThreads', 'yarnCount', 'warperName',
+          'loomId', 'loomNumber', 'runningQuality', 'issuedToLoomDate', 'remarks',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'beamNumber', 'warpNumber', 'quality', 'beamDate', 'millUnit', 'status',
+          'quantityPairs', 'length', 'lengthUnit', 'grossWeight', 'beamPipeWeight', 'netWeight',
+          'reedSpace', 'noOfThreads', 'yarnCount', 'warperName',
+          'loomId', 'loomNumber', 'runningQuality', 'issuedToLoomDate', 'remarks',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.beamNumber, 1, 30)
+        && isBoundedString(data.warpNumber, 0, 60)
+        && (!('quality' in data) || isBoundedString(data.quality, 1, 140))
+        && isBoundedString(data.beamDate, 8, 20)
+        && isValidManufacturingUnit(data.millUnit)
+        && isValidWarpBeamStatus(data.status)
+        && data.quantityPairs is number
+        && data.quantityPairs >= 0
+        && data.quantityPairs <= 100000
+        && data.length is number
+        && data.length >= 0
+        && data.length <= 1000000
+        && isValidWarpLengthUnit(data.lengthUnit)
+        && data.grossWeight is number
+        && data.grossWeight >= 0
+        && data.grossWeight <= 1000000
+        && data.beamPipeWeight is number
+        && data.beamPipeWeight >= 0
+        && data.beamPipeWeight <= 1000000
+        && data.netWeight is number
+        && data.netWeight >= 0
+        && data.netWeight <= 1000000
+        && isBoundedString(data.reedSpace, 0, 60)
+        && data.noOfThreads is number
+        && data.noOfThreads >= 0
+        && data.noOfThreads <= 1000000
+        && isBoundedString(data.yarnCount, 0, 80)
+        && isBoundedString(data.warperName, 0, 120)
+        && isBoundedString(data.loomId, 0, 128)
+        && isBoundedString(data.loomNumber, 0, 40)
+        && isBoundedString(data.runningQuality, 0, 140)
+        && isBoundedString(data.issuedToLoomDate, 0, 20)
+        && isBoundedString(data.remarks, 0, 600)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPricelistStatus(st) {
+      return st in ['Active', 'Draft', 'Inactive'];
+    }
+
+    function isValidPricelist(data) {
+      return data.keys().hasAll([
+          'id', 'pricelistNumber', 'name', 'createdDate', 'validUntil',
+          'paymentTerms', 'status', 'partyIds', 'partyNames', 'partyPortalGmails',
+          'items', 'remarks', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'pricelistNumber', 'name', 'createdDate', 'validUntil',
+          'paymentTerms', 'status', 'partyIds', 'partyNames', 'partyPortalGmails',
+          'agentPortalGmails', 'items', 'remarks', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.pricelistNumber, 1, 30)
+        && isBoundedString(data.name, 1, 140)
+        && isBoundedString(data.createdDate, 8, 20)
+        && isBoundedString(data.validUntil, 8, 20)
+        && isBoundedString(data.paymentTerms, 1, 80)
+        && isValidPricelistStatus(data.status)
+        && isBoundedStringList(data.partyIds, 100)
+        && isBoundedStringList(data.partyNames, 100)
+        && isBoundedStringList(data.partyPortalGmails, 100)
+        && (!('agentPortalGmails' in data) || isBoundedStringList(data.agentPortalGmails, 100))
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 200
+        && data.items[0] is map
+        && isBoundedString(data.remarks, 0, 600)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDutyCategory(cat) {
+      return cat in [
+        'Sales & Dispatch',
+        'Production & Looms',
+        'Warp & Beam',
+        'Transport & Loading',
+        'Godown & Purchase',
+        'Quality & Inspection',
+        'Admin & Accounts',
+        'General Mill Duty'
+      ];
+    }
+
+    function isValidDutyShift(sh) {
+      return sh in ['Day Shift', 'Night Shift', 'General / Full Day'];
+    }
+
+    function isValidDutyPriority(pr) {
+      return pr in ['Low', 'Normal', 'High', 'Urgent'];
+    }
+
+    function isValidDutyStatus(st) {
+      return st in ['Assigned', 'In Progress', 'Completed', 'On Hold', 'Cancelled'];
+    }
+
+    function isValidDutyLinkedModule(m) {
+      return m in [
+        'None',
+        'Sales Order',
+        'Packing Slip',
+        'Bale Movement',
+        'Loom',
+        'Warp Beam',
+        'Purchase'
+      ];
+    }
+
+    function isValidDutyAssignment(data) {
+      return data.keys().hasAll([
+          'id', 'dutyNumber', 'title', 'dutyCategory', 'dutyDate', 'dueDate',
+          'shift', 'priority', 'status', 'locationOrUnit', 'linkedModule',
+          'linkedRefId', 'linkedRefNumber', 'taggedAssignees', 'taggedRoleTags',
+          'taggedEmails', 'instructions', 'completionNotes', 'assignedByName',
+          'assignedByEmail', 'assignedByRole', 'completedAt', 'completedBy',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'dutyNumber', 'title', 'dutyCategory', 'dutyDate', 'dueDate',
+          'shift', 'priority', 'status', 'locationOrUnit', 'linkedModule',
+          'linkedRefId', 'linkedRefNumber', 'taggedAssignees', 'taggedRoleTags',
+          'taggedEmails', 'instructions', 'completionNotes', 'assignedByName',
+          'assignedByEmail', 'assignedByRole', 'completedAt', 'completedBy',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.dutyNumber, 1, 30)
+        && isBoundedString(data.title, 1, 160)
+        && isValidDutyCategory(data.dutyCategory)
+        && isBoundedString(data.dutyDate, 8, 20)
+        && isBoundedString(data.dueDate, 0, 20)
+        && isValidDutyShift(data.shift)
+        && isValidDutyPriority(data.priority)
+        && isValidDutyStatus(data.status)
+        && isBoundedString(data.locationOrUnit, 0, 100)
+        && isValidDutyLinkedModule(data.linkedModule)
+        && data.linkedRefId is string
+        && data.linkedRefId.size() <= 128
+        && (data.linkedRefId == '' || isValidId(data.linkedRefId))
+        && isBoundedString(data.linkedRefNumber, 0, 80)
+        && data.taggedAssignees is list
+        && data.taggedAssignees.size() >= 1
+        && data.taggedAssignees.size() <= 25
+        && data.taggedAssignees[0] is map
+        && data.taggedRoleTags is list
+        && data.taggedRoleTags.size() >= 1
+        && data.taggedRoleTags.size() <= 4
+        && data.taggedRoleTags.hasOnly(['Supervisor', 'Admin', 'Employee', 'Transporter'])
+        && isBoundedStringList(data.taggedEmails, 25)
+        && isBoundedString(data.instructions, 0, 1200)
+        && isBoundedString(data.completionNotes, 0, 600)
+        && isBoundedString(data.assignedByName, 1, 120)
+        && isBoundedString(data.assignedByEmail, 0, 200)
+        && isValidUserRole(data.assignedByRole)
+        && isBoundedString(data.completedAt, 0, 40)
+        && isBoundedString(data.completedBy, 0, 120)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidManufacturingUnitSlotId(id) {
+      return id in ['unit_1', 'unit_2', 'unit_3', 'unit_4', 'unit_5', 'unit_6', 'unit_7'];
+    }
+
+    function isValidManufacturingUnit(u) {
+      return u in ['Unit 1', 'Unit 2', 'Unit 3', 'Unit 4', 'Unit 5', 'Unit 6', 'Unit 7'];
+    }
+
+    function isValidLoomStatus(s) {
+      return s in ['Running', 'Beam Change', 'Maintenance', 'Idle'];
+    }
+
+    function isValidProductionShift(s) {
+      return s in ['Day Shift', 'Night Shift'];
+    }
+
+    function isValidProductionOutputUnit(u) {
+      return u in ['Mtr', 'Pcs', 'Thaan', 'Kg'];
+    }
+
+    function isValidManufacturingUnitConfig(data) {
+      return data.keys().hasAll([
+          'id', 'unitKey', 'unitCode', 'plantName', 'supervisorName',
+          'location', 'notes', 'updatedByUid', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'unitKey', 'unitCode', 'plantName', 'supervisorName',
+          'location', 'notes', 'updatedByUid', 'updatedAt'
+        ])
+        && isValidManufacturingUnitSlotId(data.id)
+        && isValidManufacturingUnit(data.unitKey)
+        && isBoundedString(data.unitCode, 1, 16)
+        && isBoundedString(data.plantName, 1, 80)
+        && isBoundedString(data.supervisorName, 0, 120)
+        && isBoundedString(data.location, 0, 120)
+        && isBoundedString(data.notes, 0, 300)
+        && isValidId(data.updatedByUid)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLoom(data) {
+      return data.keys().hasAll([
+          'id', 'unit', 'loomNumber', 'loomType', 'loomSize',
+          'runningQuality', 'runningQualityShade', 'beamNumber', 'warpWeftSpec', 'runningSince',
+          'shiftName', 'shiftTiming', 'operatorName',
+          'dayShiftOperator', 'dayShiftTiming', 'nightShiftOperator', 'nightShiftTiming',
+          'supervisorName', 'status', 'qualityHistory', 'remarks',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'unit', 'loomNumber', 'loomType', 'loomSize',
+          'runningQuality', 'runningQualityShade', 'beamNumber', 'warpWeftSpec', 'runningSince',
+          'shiftName', 'shiftTiming', 'operatorName',
+          'dayShiftOperator', 'dayShiftTiming', 'nightShiftOperator', 'nightShiftTiming',
+          'supervisorName', 'status', 'qualityHistory', 'remarks',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidManufacturingUnit(data.unit)
+        && isBoundedString(data.loomNumber, 1, 40)
+        && isBoundedString(data.loomType, 1, 60)
+        && isBoundedString(data.loomSize, 1, 40)
+        && isBoundedString(data.runningQuality, 0, 140)
+        && isBoundedString(data.runningQualityShade, 0, 80)
+        && isBoundedString(data.beamNumber, 0, 60)
+        && isBoundedString(data.warpWeftSpec, 0, 140)
+        && isBoundedString(data.runningSince, 0, 20)
+        && isBoundedString(data.shiftName, 0, 60)
+        && isBoundedString(data.shiftTiming, 0, 60)
+        && isBoundedString(data.operatorName, 0, 120)
+        && isBoundedString(data.dayShiftOperator, 0, 120)
+        && isBoundedString(data.dayShiftTiming, 0, 60)
+        && isBoundedString(data.nightShiftOperator, 0, 120)
+        && isBoundedString(data.nightShiftTiming, 0, 60)
+        && isBoundedString(data.supervisorName, 0, 120)
+        && isValidLoomStatus(data.status)
+        && data.qualityHistory is list
+        && data.qualityHistory.size() <= 10
+        && (data.qualityHistory.size() == 0 || data.qualityHistory[0] is map)
+        && isBoundedString(data.remarks, 0, 600)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLoomProductionLog(data) {
+      return data.keys().hasAll([
+          'id', 'logDate', 'shift', 'unit', 'loomId', 'loomNumber',
+          'runningQuality', 'beamNumber', 'operatorName', 'supervisorName',
+          'producedQty', 'outputUnit', 'efficiencyNote', 'downtimeRemarks',
+          'recordedByName', 'recordedByEmail', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'logDate', 'shift', 'unit', 'loomId', 'loomNumber',
+          'runningQuality', 'beamNumber', 'operatorName', 'supervisorName',
+          'producedQty', 'outputUnit', 'efficiencyNote', 'downtimeRemarks',
+          'recordedByName', 'recordedByEmail', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.logDate, 8, 20)
+        && isValidProductionShift(data.shift)
+        && isValidManufacturingUnit(data.unit)
+        && isValidId(data.loomId)
+        && isBoundedString(data.loomNumber, 1, 40)
+        && isBoundedString(data.runningQuality, 0, 140)
+        && isBoundedString(data.beamNumber, 0, 60)
+        && isBoundedString(data.operatorName, 0, 120)
+        && isBoundedString(data.supervisorName, 0, 120)
+        && data.producedQty is number
+        && data.producedQty >= 0
+        && data.producedQty <= 1000000
+        && isValidProductionOutputUnit(data.outputUnit)
+        && isBoundedString(data.efficiencyNote, 0, 120)
+        && isBoundedString(data.downtimeRemarks, 0, 400)
+        && isBoundedString(data.recordedByName, 1, 120)
+        && isBoundedString(data.recordedByEmail, 0, 200)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffRoleAssignment(data) {
+      return data.keys().hasAll([
+          'id', 'email', 'displayName', 'role', 'active', 'department',
+          'notes', 'assignedByUid', 'assignedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'email', 'displayName', 'role', 'active', 'department',
+          'notes', 'assignedByUid', 'assignedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidEmailFormat(data.email)
+        && data.email == data.email.lower()
+        && isBoundedString(data.displayName, 1, 120)
+        && isValidStaffRole(data.role)
+        && data.active is bool
+        && isBoundedString(data.department, 0, 80)
+        && isBoundedString(data.notes, 0, 300)
+        && isValidId(data.assignedByUid)
+        && isValidEmailFormat(data.assignedByEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && isBoundedString(data.email, 3, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGlobalCounter(data) {
+      return data.keys().hasAll(['nextGlobalSeq', 'prefix', 'updatedAt'])
+        && data.keys().hasOnly(['nextGlobalSeq', 'prefix', 'updatedAt'])
+        && data.nextGlobalSeq is int
+        && data.nextGlobalSeq >= 1
+        && data.nextGlobalSeq <= 9999999
+        && isBoundedString(data.prefix, 1, 12)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartyAccountStatus(st) {
+      return st == 'Active'
+        || st == 'Inactive'
+        || st == 'Suspended'
+        || st == 'On Hold';
+    }
+
+    function isValidAgentApprovalStatus(st) {
+      return st == 'Pending' || st == 'Active' || st == 'Suspended';
+    }
+
+    function isValidAgent(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'code', 'phone', 'city', 'territory',
+          'portalGmail', 'portalEnabled', 'approvalStatus', 'commissionPct',
+          'notes', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'code', 'phone', 'city', 'territory',
+          'portalGmail', 'portalEnabled', 'approvalStatus', 'commissionPct',
+          'nextOrderSeq', 'notes', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.code, 0, 24)
+        && isBoundedString(data.phone, 0, 30)
+        && isBoundedString(data.city, 0, 80)
+        && isBoundedString(data.territory, 0, 100)
+        && isValidOptionalGmail(data.portalGmail)
+        && data.portalGmail != ''
+        && data.portalGmail == data.portalGmail.lower()
+        && data.portalEnabled is bool
+        && isValidAgentApprovalStatus(data.approvalStatus)
+        && data.commissionPct is number
+        && data.commissionPct >= 0
+        && data.commissionPct <= 100
+        && (!('nextOrderSeq' in data) || (data.nextOrderSeq is int && data.nextOrderSeq >= 1 && data.nextOrderSeq <= 10000000))
+        && isBoundedString(data.notes, 0, 400)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParty(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'code', 'city', 'gstin', 'contactName', 'phone',
+          'portalGmail', 'portalEnabled', 'nextOrderSeq',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'code', 'city', 'state', 'partyGroup', 'partySubGroup',
+          'gstin', 'contactName', 'phone',
+          'portalGmail', 'portalEnabled', 'accountStatus', 'creditLimit',
+          'preferredTransport', 'bookingStation', 'defaultPricelistId', 'agentId', 'agentName', 'agentPortalGmail',
+          'agentPortalEnabled', 'nextOrderSeq', 'nextPackingSlipSeq',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.code, 2, 12)
+        && data.code.matches('^[A-Z0-9]+$')
+        && isBoundedString(data.city, 0, 80)
+        && (!('state' in data) || isBoundedString(data.state, 0, 80))
+        && (!('partyGroup' in data) || isBoundedString(data.partyGroup, 0, 80))
+        && (!('partySubGroup' in data) || isBoundedString(data.partySubGroup, 0, 80))
+        && isBoundedString(data.gstin, 0, 30)
+        && isBoundedString(data.contactName, 0, 100)
+        && isBoundedString(data.phone, 0, 30)
+        && isValidOptionalGmail(data.portalGmail)
+        && data.portalEnabled is bool
+        && (!('accountStatus' in data) || isValidPartyAccountStatus(data.accountStatus))
+        && (!('creditLimit' in data) || (data.creditLimit is number && data.creditLimit >= 0))
+        && (!('preferredTransport' in data) || isBoundedString(data.preferredTransport, 0, 100))
+        && (!('bookingStation' in data) || isBoundedString(data.bookingStation, 0, 100))
+        && (
+          !('defaultPricelistId' in data)
+          || (
+            data.defaultPricelistId is string
+            && data.defaultPricelistId.size() <= 128
+            && (data.defaultPricelistId == '' || isValidId(data.defaultPricelistId))
+          )
+        )
+        && isValidOptionalAgentLink(data)
+        && data.nextOrderSeq is int
+        && data.nextOrderSeq >= 1
+        && (!('nextPackingSlipSeq' in data) || (data.nextPackingSlipSeq is int && data.nextPackingSlipSeq >= 1))
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCatalogItem(data) {
+      return data.keys().hasAll([
+          'id', 'sku', 'name', 'category', 'gsm', 'unit', 'defaultRate',
+          'catalogVisible', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sku', 'itemCode', 'name', 'displayName', 'category',
+          'group', 'subGroup', 'fabrics', 'gsm', 'unit', 'defaultRate',
+          'catalogVisible', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.sku, 1, 32)
+        && (!('itemCode' in data) || (data.itemCode is string && data.itemCode.size() == 3 && data.itemCode.matches('^[A-Z0-9]{3}$')))
+        && isBoundedString(data.name, 1, 140)
+        && (!('displayName' in data) || isBoundedString(data.displayName, 0, 160))
+        && isBoundedString(data.category, 0, 80)
+        && (!('group' in data) || isBoundedString(data.group, 0, 80))
+        && (!('subGroup' in data) || isBoundedString(data.subGroup, 0, 80))
+        && (!('fabrics' in data) || isBoundedString(data.fabrics, 0, 120))
+        && isBoundedString(data.gsm, 0, 40)
+        && isBoundedString(data.unit, 1, 20)
+        && data.defaultRate is number
+        && data.defaultRate >= 0
+        && data.catalogVisible is bool
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatus(st) {
+      return st == 'Draft'
+        || st == 'Open'
+        || st == 'Partially Shipped'
+        || st == 'Ready to Close'
+        || st == 'Closed'
+        || st == 'Cancelled';
+    }
+
+    function isValidPriority(pr) {
+      return pr == 'Normal' || pr == 'Urgent' || pr == 'VIP Dispatch';
+    }
+
+    function isValidTicketPriority(pr) {
+      return pr == 'Low' || pr == 'Normal' || pr == 'High' || pr == 'Urgent';
+    }
+
+    function isValidSalesOrder(data) {
+      return data.keys().hasAll([
+          'id', 'globalOrderNumber', 'partyOrderNumber', 'partyId', 'partyName', 'partyCode',
+          'partyPortalGmail', 'portalEnabled', 'poRef', 'orderDate', 'dueDate', 'priority',
+          'status', 'productionStage', 'transport', 'lrNumber', 'invoiceNumber', 'baleCount',
+          'toleranceClosed', 'paymentTerms', 'notes', 'placedByRole', 'placedByName',
+          'lineItems', 'totalOrderedQty', 'totalDispatchedQty', 'subtotal', 'gstAmount',
+          'totalAmount', 'timeline', 'messages', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'globalOrderNumber', 'partyOrderNumber', 'agentOrderNumber', 'partyId', 'partyName', 'partyCode',
+          'partyPortalGmail', 'portalEnabled', 'agentId', 'agentName', 'agentPortalGmail',
+          'agentPortalEnabled', 'submittedByAgentId', 'submittedByAgentName', 'poRef',
+          'orderDate', 'dueDate', 'priority', 'status', 'productionStage', 'transport',
+          'bookingStation', 'lrNumber', 'invoiceNumber', 'baleCount', 'toleranceClosed', 'paymentTerms',
+          'notes', 'placedByRole', 'placedByName', 'lineItems', 'totalOrderedQty',
+          'totalDispatchedQty', 'totalScrappedQty', 'subtotal', 'gstAmount', 'totalAmount',
+          'scrapReason', 'scrappedAtIso', 'scrappedByName', 'scrappedByEmail',
+          'previousStatusBeforeCancel', 'scrapHistory',
+          'timeline', 'messages', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.globalOrderNumber, 1, 40)
+        && isBoundedString(data.partyOrderNumber, 1, 40)
+        && (!('agentOrderNumber' in data) || isBoundedString(data.agentOrderNumber, 0, 40))
+        && isValidId(data.partyId)
+        && isBoundedString(data.partyName, 1, 120)
+        && isBoundedString(data.partyCode, 1, 12)
+        && isValidOptionalGmail(data.partyPortalGmail)
+        && data.portalEnabled is bool
+        && isValidOptionalAgentLink(data)
+        && (!('submittedByAgentId' in data) || (data.submittedByAgentId is string && data.submittedByAgentId.size() <= 128 && (data.submittedByAgentId == '' || isValidId(data.submittedByAgentId))))
+        && (!('submittedByAgentName' in data) || isBoundedString(data.submittedByAgentName, 0, 120))
+        && isBoundedString(data.poRef, 0, 60)
+        && isBoundedString(data.orderDate, 8, 20)
+        && isBoundedString(data.dueDate, 0, 20)
+        && isValidPriority(data.priority)
+        && isValidOrderStatus(data.status)
+        && isBoundedString(data.productionStage, 0, 60)
+        && isBoundedString(data.transport, 0, 100)
+        && (!('bookingStation' in data) || isBoundedString(data.bookingStation, 0, 100))
+        && isBoundedString(data.lrNumber, 0, 60)
+        && isBoundedString(data.invoiceNumber, 0, 60)
+        && data.baleCount is int
+        && data.baleCount >= 0
+        && data.toleranceClosed is bool
+        && isBoundedString(data.paymentTerms, 0, 80)
+        && isBoundedString(data.notes, 0, 600)
+        && isValidUserRole(data.placedByRole)
+        && isBoundedString(data.placedByName, 1, 120)
+        && data.lineItems is list
+        && data.lineItems.size() >= 1
+        && data.lineItems.size() <= 50
+        && data.lineItems[0] is map
+        && data.totalOrderedQty is number
+        && data.totalOrderedQty >= 0
+        && data.totalDispatchedQty is number
+        && data.totalDispatchedQty >= 0
+        && (!('totalScrappedQty' in data) || (data.totalScrappedQty is number && data.totalScrappedQty >= 0))
+        && data.subtotal is number
+        && data.subtotal >= 0
+        && data.gstAmount is number
+        && data.gstAmount >= 0
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && (!('scrapReason' in data) || isBoundedString(data.scrapReason, 0, 300))
+        && (!('scrappedAtIso' in data) || isBoundedString(data.scrappedAtIso, 0, 40))
+        && (!('scrappedByName' in data) || isBoundedString(data.scrappedByName, 0, 120))
+        && (!('scrappedByEmail' in data) || isBoundedString(data.scrappedByEmail, 0, 200))
+        && (!('previousStatusBeforeCancel' in data) || isBoundedString(data.previousStatusBeforeCancel, 0, 30))
+        && (!('scrapHistory' in data) || isBoundedMapList(data.scrapHistory, 30))
+        && isBoundedMapList(data.timeline, 50)
+        && isBoundedMapList(data.messages, 50)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTicket(data) {
+      return data.keys().hasAll([
+          'id', 'ticketNumber', 'partyId', 'partyName', 'partyPortalGmail', 'portalEnabled',
+          'orderRef', 'category', 'subject', 'description', 'status', 'raisedByRole',
+          'raisedByName', 'replies', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ticketNumber', 'partyId', 'partyName', 'partyCode', 'partyPortalGmail',
+          'portalEnabled', 'agentId', 'agentName', 'agentPortalGmail', 'agentPortalEnabled',
+          'orderRef', 'category', 'department', 'priority', 'contactPhone',
+          'subject', 'description', 'resolutionSummary', 'status', 'raisedByRole',
+          'raisedByName', 'attachments', 'replies', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.ticketNumber, 1, 30)
+        && isValidId(data.partyId)
+        && isBoundedString(data.partyName, 1, 120)
+        && (!('partyCode' in data) || isBoundedString(data.partyCode, 0, 12))
+        && isValidOptionalGmail(data.partyPortalGmail)
+        && data.portalEnabled is bool
+        && isValidOptionalAgentLink(data)
+        && isBoundedString(data.orderRef, 0, 40)
+        && isBoundedString(data.category, 1, 80)
+        && (!('department' in data) || isBoundedString(data.department, 0, 60))
+        && (!('priority' in data) || isValidTicketPriority(data.priority))
+        && (!('contactPhone' in data) || isBoundedString(data.contactPhone, 0, 30))
+        && isBoundedString(data.subject, 1, 160)
+        && isBoundedString(data.description, 0, 1200)
+        && (!('resolutionSummary' in data) || isBoundedString(data.resolutionSummary, 0, 600))
+        && (data.status == 'Open' || data.status == 'In Progress' || data.status == 'Resolved')
+        && isValidUserRole(data.raisedByRole)
+        && isBoundedString(data.raisedByName, 1, 120)
+        && (!('attachments' in data) || isBoundedMapList(data.attachments, 20))
+        && isBoundedMapList(data.replies, 50)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPackingSlip(data) {
+      return data.keys().hasAll([
+          'id', 'serialNumber', 'date', 'partyId', 'partyName', 'partyCode',
+          'partyPortalGmail', 'portalEnabled', 'orderId', 'orderNumber',
+          'transport', 'bookingStation', 'baleCount', 'lrNumber', 'remarks',
+          'items', 'totalQuantity', 'grandTotal', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'serialNumber', 'partySerialNumber', 'date', 'partyId', 'partyName', 'partyCode',
+          'partyPortalGmail', 'portalEnabled', 'agentId', 'agentName', 'agentPortalGmail',
+          'agentPortalEnabled', 'orderId', 'orderNumber',
+          'transport', 'bookingStation', 'baleCount', 'lrNumber', 'remarks',
+          'items', 'totalQuantity', 'grandTotal',
+          'packingSupervisor', 'billingManager', 'taggedStakeholders', 'stakeholderMessages',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.serialNumber, 1, 30)
+        && (!('partySerialNumber' in data) || isBoundedString(data.partySerialNumber, 0, 40))
+        && isBoundedString(data.date, 8, 20)
+        && isValidId(data.partyId)
+        && isBoundedString(data.partyName, 1, 120)
+        && isBoundedString(data.partyCode, 0, 12)
+        && isValidOptionalGmail(data.partyPortalGmail)
+        && data.portalEnabled is bool
+        && isValidOptionalAgentLink(data)
+        && isBoundedString(data.orderId, 0, 128)
+        && isBoundedString(data.orderNumber, 0, 60)
+        && isBoundedString(data.transport, 0, 100)
+        && isBoundedString(data.bookingStation, 0, 100)
+        && data.baleCount is int
+        && data.baleCount >= 0
+        && isBoundedString(data.lrNumber, 0, 60)
+        && isBoundedString(data.remarks, 0, 600)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && data.totalQuantity is number
+        && data.totalQuantity >= 0
+        && data.grandTotal is number
+        && data.grandTotal >= 0
+        && (!('packingSupervisor' in data) || isBoundedString(data.packingSupervisor, 0, 120))
+        && (!('billingManager' in data) || isBoundedString(data.billingManager, 0, 120))
+        && (
+          !('taggedStakeholders' in data)
+          || (
+            data.taggedStakeholders is list
+            && data.taggedStakeholders.size() <= 3
+            && data.taggedStakeholders.hasOnly(['Party', 'Supervisor', 'Manager'])
+          )
+        )
+        && (!('stakeholderMessages' in data) || isBoundedMapList(data.stakeholderMessages, 50))
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBaleMovementStatus(st) {
+      return st == 'In Godown'
+        || st == 'Loaded in Carrier'
+        || st == 'Dispatched'
+        || st == 'Delivered';
+    }
+
+    function isValidBaleMovement(data) {
+      return data.keys().hasAll([
+          'id', 'baleNumber', 'movementDate', 'movementTime', 'quality', 'transport',
+          'carrier', 'supervisor', 'invoiceNumber', 'packingSlipId', 'packingSlipNumber',
+          'orderId', 'orderNumber', 'partyId', 'partyName', 'partyPortalGmail',
+          'portalEnabled', 'status', 'remarks', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'baleNumber', 'movementDate', 'movementTime', 'quality', 'transport',
+          'carrier', 'supervisor', 'invoiceNumber', 'packingSlipId', 'packingSlipNumber',
+          'orderId', 'orderNumber', 'partyId', 'partyName', 'partyPortalGmail',
+          'portalEnabled', 'agentId', 'agentName', 'agentPortalGmail', 'agentPortalEnabled',
+          'status', 'remarks', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.baleNumber, 1, 60)
+        && isBoundedString(data.movementDate, 8, 20)
+        && isBoundedString(data.movementTime, 0, 20)
+        && isBoundedString(data.quality, 1, 240)
+        && isBoundedString(data.transport, 0, 120)
+        && isBoundedString(data.carrier, 0, 120)
+        && isBoundedString(data.supervisor, 0, 120)
+        && isBoundedString(data.invoiceNumber, 0, 60)
+        && isBoundedString(data.packingSlipId, 0, 128)
+        && isBoundedString(data.packingSlipNumber, 0, 60)
+        && isBoundedString(data.orderId, 0, 128)
+        && isBoundedString(data.orderNumber, 0, 60)
+        && isBoundedString(data.partyId, 0, 128)
+        && isBoundedString(data.partyName, 0, 120)
+        && isValidOptionalGmail(data.partyPortalGmail)
+        && data.portalEnabled is bool
+        && isValidOptionalAgentLink(data)
+        && isValidBaleMovementStatus(data.status)
+        && isBoundedString(data.remarks, 0, 600)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMasterCategory(cat) {
+      return cat == 'Client'
+        || cat == 'Manager'
+        || cat == 'Supervisor'
+        || cat == 'Employee'
+        || cat == 'Staff'
+        || cat == 'Transport'
+        || cat == 'Warper'
+        || cat == 'Loom Operator'
+        || cat == 'Carrier'
+        || cat == 'Other';
+    }
+
+    function isValidMasterStatus(st) {
+      return st == 'Active'
+        || st == 'Inactive'
+        || st == 'On Hold';
+    }
+
+    function isValidMasterRecord(data) {
+      return data.keys().hasAll([
+          'id', 'category', 'code', 'name', 'contactPerson', 'phone', 'email',
+          'department', 'designation', 'shiftOrRoute', 'city', 'gstOrIdNumber',
+          'status', 'notes', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'category', 'code', 'name', 'contactPerson', 'phone', 'email',
+          'department', 'designation', 'shiftOrRoute', 'city', 'gstOrIdNumber',
+          'status', 'notes', 'portalEnabled', 'portalEmail', 'portalRole',
+          'linkedPartyId', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidMasterCategory(data.category)
+        && isBoundedString(data.code, 0, 24)
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.contactPerson, 0, 100)
+        && isBoundedString(data.phone, 0, 30)
+        && (data.email == '' || isValidEmailFormat(data.email))
+        && isBoundedString(data.department, 0, 80)
+        && isBoundedString(data.designation, 0, 80)
+        && isBoundedString(data.shiftOrRoute, 0, 80)
+        && isBoundedString(data.city, 0, 80)
+        && isBoundedString(data.gstOrIdNumber, 0, 40)
+        && isValidMasterStatus(data.status)
+        && isBoundedString(data.notes, 0, 400)
+        && (!('portalEnabled' in data) || data.portalEnabled is bool)
+        && (
+          !('portalEmail' in data)
+          || (
+            data.portalEmail is string
+            && data.portalEmail.size() <= 200
+            && (
+              data.portalEmail == ''
+              || (isValidEmailFormat(data.portalEmail) && data.portalEmail == data.portalEmail.lower())
+            )
+          )
+        )
+        && (!('portalRole' in data) || isValidUserRole(data.portalRole))
+        && (
+          !('linkedPartyId' in data)
+          || (
+            data.linkedPartyId is string
+            && data.linkedPartyId.size() <= 128
+            && (data.linkedPartyId == '' || isValidId(data.linkedPartyId))
+          )
+        )
+        && (
+          !('portalEnabled' in data)
+          || data.portalEnabled == false
+          || ('portalEmail' in data && isValidEmailFormat(data.portalEmail))
+        )
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGodown(g) {
+      return g == 'G1' || g == 'G2';
+    }
+
+    function isValidVendor(data) {
+      return data.keys().hasAll([
+          'id', 'code', 'name', 'marketOrCity', 'gstin', 'contactName', 'phone',
+          'portalGmail', 'portalEnabled', 'status', 'notes', 'ownerUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'code', 'name', 'marketOrCity', 'gstin', 'contactName', 'phone',
+          'portalGmail', 'portalEnabled', 'status', 'notes', 'ownerUid',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.code, 2, 16)
+        && data.code.matches('^[A-Z0-9_\\-]+$')
+        && isBoundedString(data.name, 1, 120)
+        && isBoundedString(data.marketOrCity, 0, 80)
+        && isBoundedString(data.gstin, 0, 30)
+        && isBoundedString(data.contactName, 0, 100)
+        && isBoundedString(data.phone, 0, 30)
+        && isValidOptionalGmail(data.portalGmail)
+        && data.portalEnabled is bool
+        && (data.portalEnabled == false || (data.portalGmail != '' && data.portalGmail.matches('^[^@\\s]+@gmail\\.com$')))
+        && isValidMasterStatus(data.status)
+        && isBoundedString(data.notes, 0, 400)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseEntry(data) {
+      return data.keys().hasAll([
+          'id', 'entryNumber', 'purchaseDate', 'godown', 'vendorId', 'vendorName',
+          'vendorCode', 'vendorPortalGmail', 'portalEnabled', 'chalanNumber',
+          'invoiceNumber', 'items', 'totalQuantity', 'totalAmount', 'status',
+          'goodsReceivedBy', 'finalisedAt', 'finalisedBy', 'remarks',
+          'attachments', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'entryNumber', 'purchaseDate', 'godown', 'vendorId', 'vendorName',
+          'vendorCode', 'vendorPortalGmail', 'portalEnabled', 'chalanNumber',
+          'invoiceNumber', 'items', 'totalQuantity', 'totalAmount', 'status',
+          'goodsReceivedBy', 'finalisedAt', 'finalisedBy', 'remarks',
+          'attachments', 'purchaseOrderId', 'purchaseOrderNumber',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.entryNumber, 1, 30)
+        && isBoundedString(data.purchaseDate, 8, 20)
+        && isValidGodown(data.godown)
+        && isValidId(data.vendorId)
+        && isBoundedString(data.vendorName, 1, 120)
+        && isBoundedString(data.vendorCode, 0, 16)
+        && isValidOptionalGmail(data.vendorPortalGmail)
+        && data.portalEnabled is bool
+        && isBoundedString(data.chalanNumber, 1, 60)
+        && isBoundedString(data.invoiceNumber, 0, 60)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && data.totalQuantity is number
+        && data.totalQuantity >= 0
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && (data.status == 'Draft' || data.status == 'Finalised')
+        && isBoundedString(data.goodsReceivedBy, 0, 120)
+        && (data.status != 'Finalised' || isBoundedString(data.goodsReceivedBy, 2, 120))
+        && isBoundedString(data.finalisedAt, 0, 40)
+        && isBoundedString(data.finalisedBy, 0, 120)
+        && isBoundedString(data.remarks, 0, 600)
+        && isBoundedMapList(data.attachments, 20)
+        && (!('purchaseOrderId' in data) || (data.purchaseOrderId is string && data.purchaseOrderId.size() <= 128 && (data.purchaseOrderId == '' || isValidId(data.purchaseOrderId))))
+        && (!('purchaseOrderNumber' in data) || isBoundedString(data.purchaseOrderNumber, 0, 40))
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseOrderStatus(st) {
+      return st == 'Draft'
+        || st == 'Issued'
+        || st == 'Partially Received'
+        || st == 'Completed'
+        || st == 'Cancelled';
+    }
+
+    function isValidPurchaseOrder(data) {
+      return data.keys().hasAll([
+          'id', 'poNumber', 'poDate', 'expectedDeliveryDate', 'godown',
+          'vendorId', 'vendorName', 'vendorCode', 'vendorPortalGmail', 'portalEnabled',
+          'salesOrderId', 'salesOrderNumber', 'salesOrderPartyName',
+          'items', 'totalQuantity', 'totalAmount', 'status', 'paymentTerms',
+          'remarks', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'poNumber', 'poDate', 'expectedDeliveryDate', 'godown',
+          'vendorId', 'vendorName', 'vendorCode', 'vendorPortalGmail', 'portalEnabled',
+          'salesOrderId', 'salesOrderNumber', 'salesOrderPartyName',
+          'items', 'totalQuantity', 'totalAmount', 'status', 'paymentTerms',
+          'remarks', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.poNumber, 1, 30)
+        && isBoundedString(data.poDate, 8, 20)
+        && isBoundedString(data.expectedDeliveryDate, 0, 20)
+        && isValidGodown(data.godown)
+        && isValidId(data.vendorId)
+        && isBoundedString(data.vendorName, 1, 120)
+        && isBoundedString(data.vendorCode, 0, 16)
+        && isValidOptionalGmail(data.vendorPortalGmail)
+        && data.portalEnabled is bool
+        && data.salesOrderId is string
+        && data.salesOrderId.size() <= 128
+        && (data.salesOrderId == '' || isValidId(data.salesOrderId))
+        && isBoundedString(data.salesOrderNumber, 0, 60)
+        && isBoundedString(data.salesOrderPartyName, 0, 120)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && data.totalQuantity is number
+        && data.totalQuantity >= 0
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && isValidPurchaseOrderStatus(data.status)
+        && isBoundedString(data.paymentTerms, 0, 80)
+        && isBoundedString(data.remarks, 0, 600)
+        && isValidId(data.ownerUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHexHash(val) {
+      return val is string
+        && val.size() == 64
+        && val.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidAuditModule(m) {
+      return m == 'Auth & 2FA'
+        || m == 'Sales Orders'
+        || m == 'Pricelists'
+        || m == 'Packing Slips'
+        || m == 'Bale Movements'
+        || m == 'Purchases & Vendors'
+        || m == 'Looms & Production'
+        || m == 'Warp & Beams'
+        || m == 'Duty Assignments'
+        || m == 'Agents & Portal'
+        || m == 'Parties & Portal'
+        || m == 'Items Catalog'
+        || m == 'Masters Hub'
+        || m == 'Access Rights'
+        || m == 'CRM & Tickets'
+        || m == 'Audit & Compliance';
+    }
+
+    function isValidAuditAction(a) {
+      return a == 'CREATE'
+        || a == 'UPDATE'
+        || a == 'DELETE'
+        || a == 'STATUS_CHANGE'
+        || a == 'AUTH_LOGIN'
+        || a == 'TOTP_VERIFY'
+        || a == 'TOTP_ENROLL'
+        || a == 'TOTP_RESET'
+        || a == 'ROLE_CHANGE'
+        || a == 'EXPORT';
+    }
+
+    function isValidAuditSeverity(s) {
+      return s == 'info' || s == 'warning' || s == 'critical';
+    }
+
+    function isValidAuditChainHead(data) {
+      return data.keys().hasAll(['nextSeq', 'lastHash', 'updatedAt'])
+        && data.keys().hasOnly(['nextSeq', 'lastHash', 'updatedAt'])
+        && data.nextSeq is int
+        && data.nextSeq >= 2
+        && data.nextSeq <= 100000000
+        && isValidHexHash(data.lastHash)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'id', 'auditNumber', 'seqNumber', 'module', 'action', 'severity',
+          'entityType', 'entityId', 'entityRef', 'summary', 'reason', 'changes',
+          'actorUid', 'actorName', 'actorEmail', 'actorRole',
+          'prevHash', 'entryHash', 'createdAtIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'auditNumber', 'seqNumber', 'module', 'action', 'severity',
+          'entityType', 'entityId', 'entityRef', 'summary', 'reason', 'changes',
+          'actorUid', 'actorName', 'actorEmail', 'actorRole',
+          'prevHash', 'entryHash', 'createdAtIso', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isBoundedString(data.auditNumber, 4, 32)
+        && data.seqNumber is int
+        && data.seqNumber >= 1
+        && data.seqNumber <= 100000000
+        && isValidAuditModule(data.module)
+        && isValidAuditAction(data.action)
+        && isValidAuditSeverity(data.severity)
+        && isBoundedString(data.entityType, 1, 60)
+        && isBoundedString(data.entityId, 0, 128)
+        && isBoundedString(data.entityRef, 0, 120)
+        && isBoundedString(data.summary, 1, 320)
+        && isBoundedString(data.reason, 0, 400)
+        && isBoundedMapList(data.changes, 25)
+        && isValidId(data.actorUid)
+        && isBoundedString(data.actorName, 1, 120)
+        && isValidEmailFormat(data.actorEmail)
+        && isValidUserRole(data.actorRole)
+        && isValidHexHash(data.prevHash)
+        && isValidHexHash(data.entryHash)
+        && isBoundedString(data.createdAtIso, 10, 40)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGovernedUserType(t) {
+      return t == 'manager' || t == 'staff' || t == 'agent' || t == 'client' || t == 'vendor';
+    }
+
+    function isValidAccessPolicyPowers(p) {
+      return p is map
+        && p.keys().hasAll([
+          'canCreateOrders', 'canEditOrders', 'canCloseOrders', 'canDeleteOrders',
+          'canApproveDrafts', 'canDispatchWaitingList', 'canManagePackingSlips',
+          'canManageBaleMovements', 'canManagePricelists', 'canManageParties',
+          'canManageItems', 'canManageVendorsAndPurchases', 'canManageProduction',
+          'canManageDuties', 'canManageTickets', 'canViewFullContactPhones',
+          'canExportAndPrint', 'canManageMasters'
+        ])
+        && p.keys().hasOnly([
+          'canCreateOrders', 'canEditOrders', 'canCloseOrders', 'canDeleteOrders',
+          'canApproveDrafts', 'canDispatchWaitingList', 'canManagePackingSlips',
+          'canManageBaleMovements', 'canManagePricelists', 'canManageParties',
+          'canManageItems', 'canManageVendorsAndPurchases', 'canManageProduction',
+          'canManageDuties', 'canManageTickets', 'canViewFullContactPhones',
+          'canExportAndPrint', 'canManageMasters'
+        ])
+        && p.canCreateOrders is bool
+        && p.canEditOrders is bool
+        && p.canCloseOrders is bool
+        && p.canDeleteOrders is bool
+        && p.canApproveDrafts is bool
+        && p.canDispatchWaitingList is bool
+        && p.canManagePackingSlips is bool
+        && p.canManageBaleMovements is bool
+        && p.canManagePricelists is bool
+        && p.canManageParties is bool
+        && p.canManageItems is bool
+        && p.canManageVendorsAndPurchases is bool
+        && p.canManageProduction is bool
+        && p.canManageDuties is bool
+        && p.canManageTickets is bool
+        && p.canViewFullContactPhones is bool
+        && p.canExportAndPrint is bool
+        && p.canManageMasters is bool;
+    }
+
+    function isValidAccessPolicyLimitations(lim) {
+      return lim is map
+        && lim.keys().hasAll([
+          'readOnlyMode', 'maxOrderValue', 'maxLineItemsPerOrder',
+          'maxDiscountPct', 'allowBulkExports', 'allowVoucherPrintShare',
+          'restrictToAssignedOnly', 'dailyActionNote'
+        ])
+        && lim.keys().hasOnly([
+          'readOnlyMode', 'maxOrderValue', 'maxLineItemsPerOrder',
+          'maxDiscountPct', 'allowBulkExports', 'allowVoucherPrintShare',
+          'restrictToAssignedOnly', 'dailyActionNote'
+        ])
+        && lim.readOnlyMode is bool
+        && lim.maxOrderValue is number
+        && lim.maxOrderValue >= 0
+        && lim.maxOrderValue <= 1000000000
+        && lim.maxLineItemsPerOrder is int
+        && lim.maxLineItemsPerOrder >= 0
+        && lim.maxLineItemsPerOrder <= 500
+        && lim.maxDiscountPct is number
+        && lim.maxDiscountPct >= 0
+        && lim.maxDiscountPct <= 100
+        && lim.allowBulkExports is bool
+        && lim.allowVoucherPrintShare is bool
+        && lim.restrictToAssignedOnly is bool
+        && isBoundedString(lim.dailyActionNote, 0, 300);
+    }
+
+    function isValidAccessPolicy(data) {
+      return data.keys().hasAll([
+          'id', 'scope', 'targetKey', 'targetLabel', 'userType', 'enabled',
+          'allowedModules', 'powers', 'limitations', 'notes',
+          'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'scope', 'targetKey', 'targetLabel', 'userType', 'enabled',
+          'allowedModules', 'powers', 'limitations', 'notes',
+          'updatedByUid', 'updatedByEmail', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && (data.scope == 'role' || data.scope == 'user')
+        && isBoundedString(data.targetKey, 1, 200)
+        && isBoundedString(data.targetLabel, 1, 120)
+        && isValidGovernedUserType(data.userType)
+        && data.enabled is bool
+        && isBoundedStringList(data.allowedModules, 20)
+        && isValidAccessPolicyPowers(data.powers)
+        && isValidAccessPolicyLimitations(data.limitations)
+        && isBoundedString(data.notes, 0, 300)
+        && isValidId(data.updatedByUid)
+        && isValidEmailFormat(data.updatedByEmail)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInboxChannel(ch) {
+      return ch == 'order' || ch == 'ticket' || ch == 'packing' || ch == 'operation';
+    }
+
+    function isValidInboxEvent(data) {
+      return data.keys().hasAll([
+          'id', 'channel', 'entityId', 'refNumber', 'partyName',
+          'partyPortalGmail', 'portalEnabled', 'agentPortalGmail', 'agentPortalEnabled',
+          'senderUid', 'senderName', 'senderUsername', 'senderRole',
+          'preview', 'mentions', 'taggedStakeholders', 'timeLabel', 'sentAtIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'channel', 'entityId', 'refNumber', 'partyName',
+          'partyPortalGmail', 'portalEnabled', 'agentPortalGmail', 'agentPortalEnabled',
+          'senderUid', 'senderName', 'senderUsername', 'senderRole',
+          'preview', 'mentions', 'taggedStakeholders', 'timeLabel', 'sentAtIso', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidInboxChannel(data.channel)
+        && isValidId(data.entityId)
+        && isBoundedString(data.refNumber, 1, 40)
+        && isBoundedString(data.partyName, 0, 120)
+        && isValidOptionalGmail(data.partyPortalGmail)
+        && data.partyPortalGmail == data.partyPortalGmail.lower()
+        && data.portalEnabled is bool
+        && isValidOptionalGmail(data.agentPortalGmail)
+        && data.agentPortalGmail == data.agentPortalGmail.lower()
+        && data.agentPortalEnabled is bool
+        && isValidId(data.senderUid)
+        && data.senderUid == request.auth.uid
+        && isBoundedString(data.senderName, 1, 120)
+        && isBoundedString(data.senderUsername, 0, 60)
+        && isValidUserRole(data.senderRole)
+        && isBoundedString(data.preview, 1, 300)
+        && isBoundedStringList(data.mentions, 15)
+        && data.taggedStakeholders is list
+        && data.taggedStakeholders.size() <= 3
+        && data.taggedStakeholders.hasOnly(['Party', 'Supervisor', 'Manager'])
+        && isBoundedString(data.timeLabel, 1, 40)
+        && isBoundedString(data.sentAtIso, 10, 40)
+        && data.createdAt is timestamp
+        && (
+          data.channel != 'operation'
+          || (
+            data.portalEnabled == false
+            && data.agentPortalEnabled == false
+            && data.partyPortalGmail == ''
+            && data.agentPortalGmail == ''
+          )
+        );
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // /staffRoles/{staffId} — Email-Keyed RBAC Registry (Super Admin > Admin > Data Operator)
+    match /staffRoles/{staffId} {
+      allow get: if isValidId(staffId) && (
+        isAdmin()
+        || (isVerifiedUser() && staffId == emailDocId(request.auth.token.email))
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(staffId)
+        && isValidStaffRoleAssignment(incoming())
+        && incoming().id == staffId
+        && staffId == emailDocId(incoming().email)
+        && incoming().assignedByUid == request.auth.uid
+        && incoming().assignedByEmail == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && (
+              incoming().email != 'ryvtex@gmail.com'
+              || (incoming().role == 'super_admin' && incoming().active == true)
+            )
+          )
+          || (
+            isAdmin()
+            && incoming().role == 'data_operator'
+            && incoming().email != 'ryvtex@gmail.com'
+          )
+        );
+      allow update: if isValidId(staffId)
+        && isValidStaffRoleAssignment(incoming())
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().assignedByUid == request.auth.uid
+        && incoming().assignedByEmail == request.auth.token.email.lower()
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isSuperAdmin()
+            && (
+              existing().email != 'ryvtex@gmail.com'
+              || (incoming().role == 'super_admin' && incoming().active == true)
+            )
+          )
+          || (
+            isAdmin()
+            && existing().role == 'data_operator'
+            && incoming().role == 'data_operator'
+            && existing().email != 'ryvtex@gmail.com'
+          )
+        );
+      allow delete: if isValidId(staffId)
+        && existing().email != 'ryvtex@gmail.com'
+        && (
+          isSuperAdmin()
+          || (isAdmin() && existing().role == 'data_operator')
+        );
+    }
+
+    // /users/{userId} — Strict PII isolation & zero-trust role elevation prevention
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && callerHoldsRole(incoming().role);
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName', 'companyName', 'currency', 'role', 'updatedAt'
+            ])
+            && callerHoldsRole(incoming().role)
+          )
+        );
+      allow delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // /admins/{userId} — Legacy Trusted Admin Registry (Super Admin managed)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && (
+          (isBootstrappedSuperAdmin() && request.auth.uid == userId && incoming().email == request.auth.token.email.lower())
+          || isSuperAdmin()
+        );
+      allow update, delete: if isValidId(userId) && isSuperAdmin();
+    }
+
+    // /counters/{counterId} — Global Sequential Order & Packing Slip Counters (Staff Write)
+    match /counters/{counterId} {
+      allow get: if isValidId(counterId) && isDataOperator();
+      allow list: if isDataOperator();
+      allow create: if isValidId(counterId)
+        && isValidGlobalCounter(incoming())
+        && incoming().updatedAt == request.time
+        && isDataOperator();
+      allow update: if isValidId(counterId)
+        && isValidGlobalCounter(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['nextGlobalSeq', 'prefix', 'updatedAt'])
+        && isDataOperator();
+      allow delete: if false;
+    }
+
+    // /parties/{partyId} — Buyer Accounts & Gmail Portal Mapping
+    // Super Admin: Full + Delete | Admin: Create/Update/Portal | Data Operator: Read + Sequence Bump Only
+    match /parties/{partyId} {
+      allow get: if isValidId(partyId) && (
+        isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalEnabled == true && existing().portalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing())
+      );
+      allow list: if isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalEnabled == true && existing().portalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing());
+      allow create: if isValidId(partyId)
+        && isValidParty(incoming())
+        && incoming().id == partyId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(partyId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'agentId', 'agentName', 'agentPortalGmail', 'agentPortalEnabled', 'updatedAt'
+            ])
+            && isValidOptionalAgentLink(incoming())
+          )
+          || (
+            isValidParty(incoming())
+            && (
+              isSuperAdmin()
+              || (
+                isAdmin()
+                && (!('phone' in existing()) || incoming().phone == existing().phone)
+              )
+              || (
+                isDataOperator()
+                && incoming().diff(existing()).affectedKeys().hasOnly(['nextOrderSeq', 'nextPackingSlipSeq', 'updatedAt'])
+                && incoming().nextOrderSeq >= existing().nextOrderSeq
+                && (!('nextPackingSlipSeq' in existing()) || incoming().nextPackingSlipSeq >= existing().nextPackingSlipSeq)
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(partyId) && isSuperAdmin();
+    }
+
+    // /items/{itemId} — Textile & Product Catalog
+    // Super Admin & Admin: Full CRUD | Data Operator: Read-Only | Client: Visible Catalog Read-Only
+    match /items/{itemId} {
+      allow get: if isValidId(itemId) && (
+        isDataOperator()
+        || (isVerifiedGmailClient() && existing().catalogVisible == true)
+      );
+      allow list: if isDataOperator()
+        || (isVerifiedGmailClient() && existing().catalogVisible == true);
+      allow create: if isValidId(itemId)
+        && isValidCatalogItem(incoming())
+        && incoming().id == itemId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(itemId)
+        && isValidCatalogItem(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(itemId) && isAdmin();
+    }
+
+    // /orders/{orderId} — Sales Orders (4-Tier RBAC + Verified Gmail Client Isolation)
+    // Super Admin: Full + Delete | Admin: Full Operational & GST Closure | Data Operator: Create & Dispatch Floor Updates | Client: Draft Request & Messages
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing())
+        || isDataOperator()
+      );
+      allow list: if (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing())
+        || isDataOperator();
+      allow create: if isValidId(orderId)
+        && isValidSalesOrder(incoming())
+        && incoming().id == orderId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/parties/$(incoming().partyId))
+        && canCreateSalesOrderWithParty(
+          incoming(),
+          get(/databases/$(database)/documents/parties/$(incoming().partyId)).data
+        );
+      allow update: if isValidId(orderId)
+        && incoming().id == existing().id
+        && incoming().partyId == existing().partyId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'agentId', 'agentName', 'agentPortalGmail', 'agentPortalEnabled', 'updatedAt'
+            ])
+            && isValidOptionalAgentLink(incoming())
+          )
+          || (
+            isValidSalesOrder(incoming())
+            && (
+              (
+                (
+                  (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+                  || isRecordAgentOwner(existing())
+                )
+                && existing().status != 'Closed'
+                && existing().status != 'Cancelled'
+                && incoming().diff(existing()).affectedKeys().hasOnly(['messages', 'updatedAt'])
+              )
+              || isSuperAdmin()
+              || (
+                isAdmin()
+                && (
+                  // Action 1: Draft approval (assign sequential global & party order numbers)
+                  (
+                    existing().status == 'Draft'
+                    && incoming().status == 'Open'
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'globalOrderNumber', 'partyOrderNumber', 'status', 'timeline', 'updatedAt'
+                    ])
+                  )
+                  // Action 2: Party metadata / portal Gmail & Agent hierarchy sync from Parties/Agents modules
+                  || incoming().diff(existing()).affectedKeys().hasOnly([
+                    'partyName', 'partyCode', 'partyPortalGmail', 'portalEnabled',
+                    'agentId', 'agentName', 'agentPortalGmail', 'agentPortalEnabled', 'updatedAt'
+                  ])
+                  // Action 3: Operational fulfillment, dispatch, invoice/LR closure & messaging (commercial order terms & totals remain locked to Super Admin)
+                  || (
+                    existing().status != 'Closed'
+                    && existing().status != 'Cancelled'
+                    && incoming().orderDate == existing().orderDate
+                    && incoming().dueDate == existing().dueDate
+                    && incoming().poRef == existing().poRef
+                    && incoming().priority == existing().priority
+                    && incoming().paymentTerms == existing().paymentTerms
+                    && incoming().totalOrderedQty == existing().totalOrderedQty
+                    && incoming().subtotal == existing().subtotal
+                    && incoming().gstAmount == existing().gstAmount
+                    && incoming().totalAmount == existing().totalAmount
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'lineItems', 'totalOrderedQty', 'totalDispatchedQty', 'totalScrappedQty', 'subtotal', 'gstAmount',
+                      'totalAmount', 'productionStage', 'transport', 'lrNumber', 'invoiceNumber',
+                      'baleCount', 'toleranceClosed', 'notes', 'status', 'timeline', 'messages', 'updatedAt'
+                    ])
+                  )
+                  // Action 4: Admin Scrap / Partial Scrap / Full Cancellation (original orderedQty & dispatchedQty remain immutable)
+                  || (
+                    existing().status != 'Closed'
+                    && existing().status != 'Cancelled'
+                    && incoming().orderDate == existing().orderDate
+                    && incoming().dueDate == existing().dueDate
+                    && incoming().poRef == existing().poRef
+                    && incoming().priority == existing().priority
+                    && incoming().paymentTerms == existing().paymentTerms
+                    && incoming().totalOrderedQty == existing().totalOrderedQty
+                    && incoming().totalDispatchedQty == existing().totalDispatchedQty
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'lineItems', 'totalScrappedQty', 'subtotal', 'gstAmount', 'totalAmount',
+                      'status', 'scrapReason', 'scrappedAtIso', 'scrappedByName', 'scrappedByEmail',
+                      'previousStatusBeforeCancel', 'scrapHistory', 'timeline', 'updatedAt'
+                    ])
+                  )
+                  // Action 5: Admin Restore of Cancelled or Partially Scrapped Order
+                  || (
+                    (existing().status == 'Cancelled' || existing().get('totalScrappedQty', 0) > 0)
+                    && incoming().orderDate == existing().orderDate
+                    && incoming().dueDate == existing().dueDate
+                    && incoming().poRef == existing().poRef
+                    && incoming().priority == existing().priority
+                    && incoming().paymentTerms == existing().paymentTerms
+                    && incoming().totalOrderedQty == existing().totalOrderedQty
+                    && incoming().totalDispatchedQty == existing().totalDispatchedQty
+                    && incoming().diff(existing()).affectedKeys().hasOnly([
+                      'lineItems', 'totalScrappedQty', 'subtotal', 'gstAmount', 'totalAmount',
+                      'status', 'scrapReason', 'scrappedAtIso', 'scrappedByName', 'scrappedByEmail',
+                      'previousStatusBeforeCancel', 'scrapHistory', 'timeline', 'updatedAt'
+                    ])
+                  )
+                )
+              )
+              || (
+                isDataOperator()
+                && existing().status != 'Closed'
+                && existing().status != 'Cancelled'
+                && incoming().status != 'Closed'
+                && incoming().status != 'Cancelled'
+                && (existing().status != 'Draft' || incoming().status == 'Draft')
+                && incoming().globalOrderNumber == existing().globalOrderNumber
+                && incoming().partyOrderNumber == existing().partyOrderNumber
+                && incoming().get('agentOrderNumber', '') == existing().get('agentOrderNumber', '')
+                && incoming().invoiceNumber == existing().invoiceNumber
+                && incoming().toleranceClosed == existing().toleranceClosed
+                && incoming().totalOrderedQty == existing().totalOrderedQty
+                && incoming().subtotal == existing().subtotal
+                && incoming().gstAmount == existing().gstAmount
+                && incoming().totalAmount == existing().totalAmount
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'lineItems', 'totalOrderedQty', 'totalDispatchedQty', 'subtotal', 'gstAmount',
+                  'totalAmount', 'productionStage', 'transport', 'lrNumber', 'baleCount',
+                  'notes', 'status', 'timeline', 'messages', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(orderId) && isSuperAdmin();
+    }
+
+    // /tickets/{ticketId} — CRM Support, Document & Service Tickets
+    // Super Admin: Full + Delete | Admin: Full CRM Resolution | Data Operator: Create & Reply | Client: Own Party Tickets
+    match /tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && (
+        (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing())
+        || isDataOperator()
+      );
+      allow list: if (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing())
+        || isDataOperator();
+      allow create: if isValidId(ticketId)
+        && isValidTicket(incoming())
+        && incoming().id == ticketId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/parties/$(incoming().partyId))
+        && canCreateTicketWithParty(
+          incoming(),
+          get(/databases/$(database)/documents/parties/$(incoming().partyId)).data
+        );
+      allow update: if isValidId(ticketId)
+        && incoming().id == existing().id
+        && incoming().ticketNumber == existing().ticketNumber
+        && incoming().partyId == existing().partyId
+        && incoming().raisedByRole == existing().raisedByRole
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'agentId', 'agentName', 'agentPortalGmail', 'agentPortalEnabled', 'updatedAt'
+            ])
+            && isValidOptionalAgentLink(incoming())
+          )
+          || (
+            isValidTicket(incoming())
+            && (
+              (
+                (
+                  (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+                  || isRecordAgentOwner(existing())
+                )
+                && existing().status != 'Resolved'
+                && (
+                  incoming().diff(existing()).affectedKeys().hasOnly(['replies', 'attachments', 'updatedAt'])
+                  || (
+                    incoming().status == 'Resolved'
+                    && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'replies', 'updatedAt'])
+                  )
+                )
+              )
+              || isAdmin()
+              || (
+                isDataOperator()
+                && incoming().diff(existing()).affectedKeys().hasOnly(['replies', 'attachments', 'status', 'updatedAt'])
+                && (
+                  incoming().status == existing().status
+                  || (existing().status == 'Open' && incoming().status == 'In Progress')
+                )
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(ticketId) && isSuperAdmin();
+    }
+
+    // /packingSlips/{slipId} — Dispatch Packing Slips
+    // Super Admin & Admin: Full + Delete | Data Operator: Create & Update | Client & Agent: Tenant-Isolated Read
+    match /packingSlips/{slipId} {
+      allow get: if isValidId(slipId) && (
+        (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing())
+        || isDataOperator()
+      );
+      allow list: if (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing())
+        || isDataOperator();
+      allow create: if isValidId(slipId)
+        && isValidPackingSlip(incoming())
+        && incoming().id == slipId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/parties/$(incoming().partyId))
+        && isDataOperator();
+      allow update: if isValidId(slipId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'agentId', 'agentName', 'agentPortalGmail', 'agentPortalEnabled', 'updatedAt'
+            ])
+            && isValidOptionalAgentLink(incoming())
+          )
+          || (
+            isValidPackingSlip(incoming())
+            && (
+              (
+                (
+                  (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+                  || isRecordAgentOwner(existing())
+                )
+                && incoming().diff(existing()).affectedKeys().hasOnly(['stakeholderMessages', 'taggedStakeholders', 'updatedAt'])
+              )
+              || isDataOperator()
+            )
+          )
+        );
+      allow delete: if isValidId(slipId) && isAdmin();
+    }
+
+    // /baleMovements/{movementId} — Bale Movement Register & Daybook
+    // Super Admin & Admin: Full + Delete | Data Operator: Create & Update | Client & Agent: Tenant-Isolated Read
+    match /baleMovements/{movementId} {
+      allow get: if isValidId(movementId) && (
+        isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing())
+      );
+      allow list: if isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+        || isRecordAgentOwner(existing());
+      allow create: if isValidId(movementId)
+        && isValidBaleMovement(incoming())
+        && incoming().id == movementId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().partyId == '' || exists(/databases/$(database)/documents/parties/$(incoming().partyId)))
+        && isDataOperator();
+      allow update: if isValidId(movementId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'agentId', 'agentName', 'agentPortalGmail', 'agentPortalEnabled', 'updatedAt'
+            ])
+            && isValidOptionalAgentLink(incoming())
+          )
+          || (
+            isValidBaleMovement(incoming())
+            && (incoming().partyId == '' || exists(/databases/$(database)/documents/parties/$(incoming().partyId)))
+            && isDataOperator()
+          )
+        );
+      allow delete: if isValidId(movementId) && isAdmin();
+    }
+
+    // /masters/{masterId} — Unified Operational & Personnel Masters Directory with Portal Access
+    // Super Admin: Full CRUD + Admin/SuperAdmin Portal Role | Admin: Full CRUD + DataOperator/Client Portal Role
+    // Data Operator: Read-Only + Quick Create (non-portal Transport) | Portal-Enabled Client Master: Strict Self-Isolated Read Only
+    match /masters/{masterId} {
+      allow get: if isValidId(masterId) && (
+        isDataOperator()
+        || (
+          isVerifiedUser()
+          && 'portalEnabled' in existing()
+          && existing().portalEnabled == true
+          && 'portalEmail' in existing()
+          && existing().portalEmail == request.auth.token.email.lower()
+        )
+      );
+      allow list: if isDataOperator()
+        || (
+          isVerifiedUser()
+          && 'portalEnabled' in existing()
+          && existing().portalEnabled == true
+          && 'portalEmail' in existing()
+          && existing().portalEmail == request.auth.token.email.lower()
+        );
+      allow create: if isValidId(masterId)
+        && isValidMasterRecord(incoming())
+        && incoming().id == masterId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isDataOperator()
+            && incoming().category == 'Transport'
+            && (!('portalEnabled' in incoming()) || incoming().portalEnabled == false)
+            && (!('portalEmail' in incoming()) || incoming().portalEmail == '')
+          )
+        )
+        && (
+          !('portalRole' in incoming())
+          || incoming().portalRole == 'data_operator'
+          || incoming().portalRole == 'client'
+          || isSuperAdmin()
+        );
+      allow update: if isValidId(masterId)
+        && isValidMasterRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          isSuperAdmin()
+          || existing().category != 'Client'
+          || !('phone' in existing())
+          || incoming().phone == existing().phone
+        )
+        && (
+          !('portalRole' in incoming())
+          || incoming().portalRole == 'data_operator'
+          || incoming().portalRole == 'client'
+          || isSuperAdmin()
+        );
+      allow delete: if isValidId(masterId) && isAdmin();
+    }
+
+    // /vendors/{vendorId} — Local Market Textile Vendors & Gmail Vendor Portal Mapping
+    // Super Admin & Admin: Full CRUD + Portal Management | Data Operator: Read & Create (non-portal) | Vendor: Self-Isolated Read Only
+    match /vendors/{vendorId} {
+      allow get: if isValidId(vendorId) && (
+        isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalEnabled == true && existing().portalGmail == request.auth.token.email.lower())
+      );
+      allow list: if isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalEnabled == true && existing().portalGmail == request.auth.token.email.lower());
+      allow create: if isValidId(vendorId)
+        && isValidVendor(incoming())
+        && incoming().id == vendorId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isDataOperator() && incoming().portalEnabled == false)
+        );
+      allow update: if isValidId(vendorId)
+        && isValidVendor(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperAdmin()
+          || (
+            isAdmin()
+            && (!('phone' in existing()) || incoming().phone == existing().phone)
+          )
+        );
+      allow delete: if isValidId(vendorId) && isAdmin();
+    }
+
+    // /purchases/{purchaseId} — Finished Textile Goods Purchase & Godown (G1/G2) Inward Challans
+    // Super Admin & Admin: Full CRUD + Amend + Delete | Data Operator: Create, Finalise (mandatory Goods Received By), Attach Invoices | Vendor: Tenant-Isolated Read & Invoice PDF Upload
+    match /purchases/{purchaseId} {
+      allow get: if isValidId(purchaseId) && (
+        (isVerifiedGmailClient() && existing().portalEnabled == true && existing().vendorPortalGmail == request.auth.token.email.lower())
+        || isDataOperator()
+      );
+      allow list: if (isVerifiedGmailClient() && existing().portalEnabled == true && existing().vendorPortalGmail == request.auth.token.email.lower())
+        || isDataOperator();
+      allow create: if isValidId(purchaseId)
+        && isValidPurchaseEntry(incoming())
+        && incoming().id == purchaseId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/vendors/$(incoming().vendorId))
+        && isDataOperator();
+      allow update: if isValidId(purchaseId)
+        && isValidPurchaseEntry(incoming())
+        && incoming().id == existing().id
+        && incoming().entryNumber == existing().entryNumber
+        && incoming().vendorId == existing().vendorId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedGmailClient()
+            && existing().portalEnabled == true
+            && existing().vendorPortalGmail == request.auth.token.email.lower()
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['attachments', 'invoiceNumber', 'updatedAt'])
+          )
+          || isAdmin()
+          || (
+            isDataOperator()
+            && existing().status != 'Finalised'
+          )
+          || (
+            isDataOperator()
+            && existing().status == 'Finalised'
+            && incoming().status == 'Finalised'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['attachments', 'invoiceNumber', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(purchaseId) && isAdmin();
+    }
+
+    // /purchaseOrders/{poId} — Vendor Purchase Orders (PO-1001+) with Optional Sales Order Linking
+    // Super Admin & Admin: Full CRUD + Cancel/Reopen + Delete | Data Operator: Create & Update Active POs | Vendor: Tenant-Isolated Read Only
+    match /purchaseOrders/{poId} {
+      allow get: if isValidId(poId) && (
+        isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalEnabled == true && existing().vendorPortalGmail == request.auth.token.email.lower())
+      );
+      allow list: if isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalEnabled == true && existing().vendorPortalGmail == request.auth.token.email.lower());
+      allow create: if isValidId(poId)
+        && isValidPurchaseOrder(incoming())
+        && incoming().id == poId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/vendors/$(incoming().vendorId))
+        && (incoming().salesOrderId == '' || exists(/databases/$(database)/documents/orders/$(incoming().salesOrderId)))
+        && (
+          isAdmin()
+          || (isDataOperator() && incoming().status != 'Cancelled')
+        );
+      allow update: if isValidId(poId)
+        && isValidPurchaseOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().poNumber == existing().poNumber
+        && incoming().vendorId == existing().vendorId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (incoming().salesOrderId == '' || exists(/databases/$(database)/documents/orders/$(incoming().salesOrderId)))
+        && (
+          isAdmin()
+          || (
+            isDataOperator()
+            && existing().status != 'Completed'
+            && existing().status != 'Cancelled'
+            && incoming().status != 'Cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'poDate', 'expectedDeliveryDate', 'godown',
+              'vendorName', 'vendorCode', 'vendorPortalGmail', 'portalEnabled',
+              'salesOrderId', 'salesOrderNumber', 'salesOrderPartyName',
+              'items', 'totalQuantity', 'totalAmount', 'status',
+              'paymentTerms', 'remarks', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(poId) && isAdmin();
+    }
+
+    // /manufacturingUnits/{unitId} — Custom Plant Names & Unit Codes for the 7 Manufacturing Units (unit_1..unit_7)
+    // Super Admin & Admin: Configure/Rename | Staff + Portal Supervisors/Loom Operators: Read Only
+    match /manufacturingUnits/{unitId} {
+      allow get: if isValidManufacturingUnitSlotId(unitId) && isDataOperator();
+      allow list: if isDataOperator();
+      allow create: if isValidManufacturingUnitSlotId(unitId)
+        && isValidManufacturingUnitConfig(incoming())
+        && incoming().id == unitId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidManufacturingUnitSlotId(unitId)
+        && isValidManufacturingUnitConfig(incoming())
+        && incoming().id == existing().id
+        && incoming().unitKey == existing().unitKey
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    // /looms/{loomId} — Loom Management across 7 customizable Manufacturing Units
+    // Super Admin & Admin: Full CRUD + Delete | Staff, Portal Supervisors & Loom Operators: Read, Create & Floor Updates
+    match /looms/{loomId} {
+      allow get: if isValidId(loomId) && isDataOperator();
+      allow list: if isDataOperator();
+      allow create: if isValidId(loomId)
+        && isValidLoom(incoming())
+        && incoming().id == loomId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isDataOperator();
+      allow update: if isValidId(loomId)
+        && isValidLoom(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isDataOperator()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'unit', 'loomNumber', 'loomType', 'loomSize',
+              'runningQuality', 'runningQualityShade', 'beamNumber', 'warpWeftSpec', 'runningSince',
+              'shiftName', 'shiftTiming', 'operatorName',
+              'dayShiftOperator', 'dayShiftTiming', 'nightShiftOperator', 'nightShiftTiming',
+              'supervisorName', 'status', 'qualityHistory', 'remarks', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(loomId) && isAdmin();
+    }
+
+    // /loomProductionLogs/{logId} — Daily Day/Night Shift Production Meter Logs
+    // Super Admin & Admin: Full CRUD + Delete | Staff, Portal Supervisors & Loom Operators: Read, Log & Update Shift Entries
+    match /loomProductionLogs/{logId} {
+      allow get: if isValidId(logId) && isDataOperator();
+      allow list: if isDataOperator();
+      allow create: if isValidId(logId)
+        && isValidLoomProductionLog(incoming())
+        && incoming().id == logId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/looms/$(incoming().loomId))
+        && isDataOperator();
+      allow update: if isValidId(logId)
+        && isValidLoomProductionLog(incoming())
+        && incoming().id == existing().id
+        && incoming().loomId == existing().loomId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isDataOperator()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'logDate', 'shift', 'unit', 'loomNumber', 'runningQuality', 'beamNumber',
+              'operatorName', 'supervisorName', 'producedQty', 'outputUnit',
+              'efficiencyNote', 'downtimeRemarks', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(logId) && isAdmin();
+    }
+
+    // /warpBeams/{beamId} — Warp & Beam Stock + Powerloom Input Register
+    // Super Admin & Admin: Full CRUD + Delete | Staff, Warpers, Supervisors & Loom Operators: Read, Create & Update
+    match /warpBeams/{beamId} {
+      allow get: if isValidId(beamId) && isDataOperator();
+      allow list: if isDataOperator();
+      allow create: if isValidId(beamId)
+        && isValidWarpBeam(incoming())
+        && ('quality' in incoming())
+        && isBoundedString(incoming().quality, 1, 140)
+        && incoming().id == beamId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          incoming().loomId == ''
+          || (isValidId(incoming().loomId) && exists(/databases/$(database)/documents/looms/$(incoming().loomId)))
+        )
+        && isDataOperator();
+      allow update: if isValidId(beamId)
+        && isValidWarpBeam(incoming())
+        && incoming().id == existing().id
+        && incoming().beamNumber == existing().beamNumber
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().loomId == ''
+          || (isValidId(incoming().loomId) && exists(/databases/$(database)/documents/looms/$(incoming().loomId)))
+        )
+        && (
+          isAdmin()
+          || (
+            isDataOperator()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'warpNumber', 'quality', 'beamDate', 'millUnit', 'status',
+              'quantityPairs', 'length', 'lengthUnit', 'grossWeight', 'beamPipeWeight', 'netWeight',
+              'reedSpace', 'noOfThreads', 'yarnCount', 'warperName',
+              'loomId', 'loomNumber', 'runningQuality', 'issuedToLoomDate', 'remarks', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(beamId) && isAdmin();
+    }
+
+    // /pricelists/{pricelistId} — Party-Taggable Rate Cards (Quality / Rate / Unit + Validity & Payment Terms)
+    // Super Admin & Admin: Full CRUD + Delete | Data Operator: Read, Create & Update | Client: Active Tagged Pricelists Read-Only
+    match /pricelists/{pricelistId} {
+      allow get: if isValidId(pricelistId) && (
+        isDataOperator()
+        || (
+          isVerifiedGmailClient()
+          && existing().status == 'Active'
+          && (
+            request.auth.token.email.lower() in existing().partyPortalGmails
+            || ('agentPortalGmails' in existing() && request.auth.token.email.lower() in existing().agentPortalGmails)
+          )
+        )
+      );
+      allow list: if isDataOperator()
+        || (
+          isVerifiedGmailClient()
+          && existing().status == 'Active'
+          && (
+            request.auth.token.email.lower() in existing().partyPortalGmails
+            || ('agentPortalGmails' in existing() && request.auth.token.email.lower() in existing().agentPortalGmails)
+          )
+        );
+      allow create: if isValidId(pricelistId)
+        && isValidPricelist(incoming())
+        && incoming().id == pricelistId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isDataOperator();
+      allow update: if isValidId(pricelistId)
+        && incoming().id == existing().id
+        && incoming().pricelistNumber == existing().pricelistNumber
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'partyIds', 'partyNames', 'partyPortalGmails', 'agentPortalGmails', 'updatedAt'
+            ])
+            && isBoundedStringList(incoming().partyIds, 100)
+            && isBoundedStringList(incoming().partyNames, 100)
+            && isBoundedStringList(incoming().partyPortalGmails, 100)
+            && (!('agentPortalGmails' in incoming()) || isBoundedStringList(incoming().agentPortalGmails, 100))
+          )
+          || (
+            isValidPricelist(incoming())
+            && (
+              isAdmin()
+              || (
+                isDataOperator()
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'name', 'createdDate', 'validUntil', 'paymentTerms', 'status',
+                  'partyIds', 'partyNames', 'partyPortalGmails', 'agentPortalGmails',
+                  'items', 'remarks', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
+      allow delete: if isValidId(pricelistId) && isAdmin();
+    }
+
+    // /dutyAssignments/{dutyId} — Operational Duty Assignments Tagging Supervisor, Admin, Employee & Transporter
+    // Super Admin & Admin: Full CRUD + Reopen/Cancel + Delete | Staff (Data Operator / Portal Supervisors & Employees): Read, Create & Update Active Duties
+    match /dutyAssignments/{dutyId} {
+      allow get: if isValidId(dutyId) && isDataOperator();
+      allow list: if isDataOperator();
+      allow create: if isValidId(dutyId)
+        && isValidDutyAssignment(incoming())
+        && incoming().id == dutyId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (isDataOperator() && incoming().status != 'Cancelled')
+        );
+      allow update: if isValidId(dutyId)
+        && isValidDutyAssignment(incoming())
+        && incoming().id == existing().id
+        && incoming().dutyNumber == existing().dutyNumber
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isDataOperator()
+            && existing().status != 'Completed'
+            && existing().status != 'Cancelled'
+            && incoming().status != 'Cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'dutyCategory', 'dutyDate', 'dueDate', 'shift', 'priority',
+              'status', 'locationOrUnit', 'linkedModule', 'linkedRefId', 'linkedRefNumber',
+              'taggedAssignees', 'taggedRoleTags', 'taggedEmails',
+              'instructions', 'completionNotes', 'completedAt', 'completedBy', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(dutyId) && isAdmin();
+    }
+
+    // /settings/auditChainHead — Zero-PII monotonic chain-head pointer for SHA-256 hash linking
+    // Readable by all verified users to append hash-chained audit rows; strictly forward-only, never deletable
+    match /settings/auditChainHead {
+      allow get: if isVerifiedUser();
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidAuditChainHead(incoming())
+        && incoming().nextSeq == 2
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidAuditChainHead(incoming())
+        && incoming().nextSeq == existing().nextSeq + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // /auditLogs/{auditId} — Strictly Append-Only, Tamper-Evident Audit Trail
+    // Super Admin ONLY can read/list/export. All verified users can append self-attributed events.
+    // Updates and deletions are permanently blocked for EVERY role including Super Admin.
+    match /auditLogs/{auditId} {
+      allow get: if isValidId(auditId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(auditId)
+        && isValidAuditLog(incoming())
+        && incoming().id == auditId
+        && incoming().actorUid == request.auth.uid
+        && incoming().actorEmail == request.auth.token.email.lower()
+        && callerHoldsRole(incoming().actorRole)
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // /accessPolicies/{policyId} — Super Admin Access, Powers & Limitations Registry
+    // Verified users may read only the 4 role policy docs and their own user_<emailDocId> override.
+    // Only Super Admin can list, create, update, or delete policies.
+    match /accessPolicies/{policyId} {
+      allow get: if isValidId(policyId) && (
+        isSuperAdmin()
+        || (
+          isVerifiedUser()
+          && (
+            policyId == 'role_manager'
+            || policyId == 'role_staff'
+            || policyId == 'role_agent'
+            || policyId == 'role_client'
+            || policyId == 'role_vendor'
+            || policyId == ('user_' + emailDocId(request.auth.token.email))
+          )
+        )
+      );
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && isValidId(policyId)
+        && isValidAccessPolicy(incoming())
+        && incoming().id == policyId
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedByEmail == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().scope == 'role' && policyId == ('role_' + incoming().userType) && incoming().targetKey == incoming().userType)
+          || (incoming().scope == 'user' && policyId == ('user_' + emailDocId(incoming().targetKey)) && incoming().targetKey != 'ryvtex@gmail.com')
+        );
+      allow update: if isSuperAdmin()
+        && isValidId(policyId)
+        && isValidAccessPolicy(incoming())
+        && incoming().id == existing().id
+        && incoming().scope == existing().scope
+        && incoming().targetKey == existing().targetKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().updatedByEmail == request.auth.token.email.lower()
+        && incoming().updatedAt == request.time
+        && existing().targetKey != 'ryvtex@gmail.com';
+      allow delete: if isSuperAdmin()
+        && isValidId(policyId)
+        && existing().targetKey != 'ryvtex@gmail.com';
+    }
+
+    // /agents/{agentId} — Sales Agents & Indent Portal Registry (Agent → Party Hierarchy)
+    // Super Admin: Full CRUD + Delete | Admin: Create, Approve, Suspend & Assign Parties
+    // Data Operator: Read-Only | Verified Gmail Agent: Self-Isolated Read + Pending Self-Signup Only
+    match /agents/{agentId} {
+      allow get: if isValidId(agentId) && (
+        isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalGmail == request.auth.token.email.lower())
+      );
+      allow list: if isDataOperator()
+        || (isVerifiedGmailClient() && existing().portalGmail == request.auth.token.email.lower());
+      allow create: if isValidId(agentId)
+        && isValidAgent(incoming())
+        && incoming().id == agentId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedGmailClient()
+            && incoming().portalGmail == request.auth.token.email.lower()
+            && incoming().approvalStatus == 'Pending'
+            && incoming().portalEnabled == false
+            && incoming().commissionPct == 0
+            && (!('nextOrderSeq' in incoming()) || incoming().nextOrderSeq == 1)
+          )
+        );
+      allow update: if isValidId(agentId)
+        && isValidAgent(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            isVerifiedGmailClient()
+            && existing().approvalStatus == 'Active'
+            && existing().portalEnabled == true
+            && existing().portalGmail == request.auth.token.email.lower()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nextOrderSeq', 'updatedAt'])
+            && incoming().nextOrderSeq == (existing().get('nextOrderSeq', 1) + 1)
+          )
+          || (
+            isDataOperator()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['nextOrderSeq', 'updatedAt'])
+            && incoming().nextOrderSeq == (existing().get('nextOrderSeq', 1) + 1)
+          )
+        );
+      allow delete: if isValidId(agentId) && isSuperAdmin();
+    }
+
+    // /inboxEvents/{eventId} — Real-Time Unified Inbox Notification Stream
+    // Strictly append-only. Staff (super_admin, admin, data_operator) subscribe & publish across workspace;
+    // Verified Gmail Clients & Agents are strictly isolated to their own enabled portalGmail / agentPortalGmail.
+    match /inboxEvents/{eventId} {
+      allow get: if isValidId(eventId) && (
+        isDataOperator()
+        || (
+          isVerifiedGmailClient()
+          && existing().channel != 'operation'
+          && (
+            (existing().portalEnabled == true && existing().partyPortalGmail == request.auth.token.email.lower())
+            || (existing().agentPortalEnabled == true && existing().agentPortalGmail == request.auth.token.email.lower())
+          )
+        )
+      );
+      allow list: if isDataOperator()
+        || (
+          isVerifiedGmailClient()
+          && existing().channel != 'operation'
+          && existing().portalEnabled == true
+          && existing().partyPortalGmail == request.auth.token.email.lower()
+        )
+        || (
+          isVerifiedGmailClient()
+          && existing().channel != 'operation'
+          && existing().agentPortalEnabled == true
+          && existing().agentPortalGmail == request.auth.token.email.lower()
+        );
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidInboxEvent(incoming())
+        && incoming().id == eventId
+        && incoming().createdAt == request.time
+        && callerHoldsRole(incoming().senderRole)
+        && (
+          isDataOperator()
+          || (
+            isVerifiedGmailClient()
+            && incoming().channel != 'operation'
+            && incoming().senderRole == 'client'
+            && (
+              (incoming().portalEnabled == true && incoming().partyPortalGmail == request.auth.token.email.lower())
+              || (incoming().agentPortalEnabled == true && incoming().agentPortalGmail == request.auth.token.email.lower())
+            )
+          )
+        );
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isSuperAdmin();
+    }
+  }
+}

@@ -1,0 +1,906 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile storing role and workspace metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "data_operator", "client"] },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "currency": { "type": "string", "enum": ["INR", "USD"] },
+        "totpEnabled": { "type": "boolean" },
+        "totpEnrolledAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "companyName", "currency", "createdAt", "updatedAt"]
+    },
+    "StaffRoleAssignment": {
+      "title": "StaffRoleAssignment",
+      "description": "Email-keyed staff access rights registry assigning Super Admin, Admin, or Data Operator roles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "data_operator"] },
+        "active": { "type": "boolean" },
+        "department": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "assignedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignedByEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "email", "displayName", "role", "active", "department",
+        "notes", "assignedByUid", "assignedByEmail", "createdAt", "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted admin role directory record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "GlobalCounter": {
+      "title": "GlobalCounter",
+      "description": "Atomic sequential counter for Global Sale Order Numbers.",
+      "type": "object",
+      "properties": {
+        "nextGlobalSeq": { "type": "integer" },
+        "prefix": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nextGlobalSeq", "prefix", "updatedAt"]
+    },
+    "Party": {
+      "title": "Party",
+      "description": "Buyer party / customer account with unique partywise order prefix and optional Gmail Client Portal access.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 12, "pattern": "^[A-Z0-9]+$" },
+        "city": { "type": "string", "maxLength": 80 },
+        "gstin": { "type": "string", "maxLength": 30 },
+        "contactName": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "portalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["Active", "Inactive", "Suspended", "On Hold"] },
+        "preferredTransport": { "type": "string", "maxLength": 100, "description": "Optional default preferred transporter synced with the common Transport Master." },
+        "bookingStation": { "type": "string", "maxLength": 100, "description": "Optional default transport booking station / destination hub for this party." },
+        "defaultPricelistId": { "type": "string", "maxLength": 128, "description": "Optional Primary Default active Pricelist document ID for this buyer party." },
+        "nextOrderSeq": { "type": "integer" },
+        "nextPackingSlipSeq": { "type": "integer" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "code", "city", "gstin", "contactName", "phone", "portalGmail", "portalEnabled", "nextOrderSeq", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "CatalogItem": {
+      "title": "CatalogItem",
+      "description": "Textile / wholesale product catalog item with auto-assigned 3-character alphanumeric unique ID, unit, group, sub-group, optional fabrics, and display name.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sku": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "itemCode": { "type": "string", "minLength": 3, "maxLength": 3, "pattern": "^[A-Z0-9]{3}$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "displayName": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "group": { "type": "string", "maxLength": 80 },
+        "subGroup": { "type": "string", "maxLength": 80 },
+        "fabrics": { "type": "string", "maxLength": 120 },
+        "gsm": { "type": "string", "maxLength": 40 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "defaultRate": { "type": "number" },
+        "catalogVisible": { "type": "boolean" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "sku", "name", "category", "gsm", "unit", "defaultRate", "catalogVisible", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "SalesOrder": {
+      "title": "SalesOrder",
+      "description": "Sales order with dual Global and Partywise serial numbers, line items, fulfillment tracking, and tenant-isolated Gmail portal sync.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "globalOrderNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "partyOrderNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "agentOrderNumber": { "type": "string", "maxLength": 40, "description": "Optional separate per-agent sequential order serial number (e.g. AGT-RAJE-01)." },
+        "partyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "partyCode": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "partyPortalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "agentId": { "type": "string", "maxLength": 128 },
+        "agentName": { "type": "string", "maxLength": 120 },
+        "agentPortalGmail": { "type": "string", "maxLength": 200 },
+        "agentPortalEnabled": { "type": "boolean" },
+        "submittedByAgentId": { "type": "string", "maxLength": 128 },
+        "submittedByAgentName": { "type": "string", "maxLength": 120 },
+        "poRef": { "type": "string", "maxLength": 60 },
+        "orderDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "priority": { "type": "string", "enum": ["Normal", "Urgent", "VIP Dispatch"] },
+        "status": { "type": "string", "enum": ["Draft", "Open", "Partially Shipped", "Ready to Close", "Closed", "Cancelled"] },
+        "productionStage": { "type": "string", "maxLength": 60 },
+        "transport": { "type": "string", "maxLength": 100 },
+        "bookingStation": { "type": "string", "maxLength": 100, "description": "Transport booking station / destination hub for this sales order." },
+        "lrNumber": { "type": "string", "maxLength": 60 },
+        "invoiceNumber": { "type": "string", "maxLength": 60 },
+        "baleCount": { "type": "integer" },
+        "toleranceClosed": { "type": "boolean" },
+        "paymentTerms": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "placedByRole": { "type": "string", "enum": ["super_admin", "admin", "data_operator", "client"] },
+        "placedByName": { "type": "string", "maxLength": 120 },
+        "lineItems": { "type": "array" },
+        "totalOrderedQty": { "type": "number" },
+        "totalDispatchedQty": { "type": "number" },
+        "totalScrappedQty": { "type": "number" },
+        "scrapReason": { "type": "string", "maxLength": 300 },
+        "scrappedAtIso": { "type": "string", "maxLength": 40 },
+        "scrappedByName": { "type": "string", "maxLength": 120 },
+        "scrappedByEmail": { "type": "string", "maxLength": 200 },
+        "previousStatusBeforeCancel": { "type": "string", "maxLength": 30 },
+        "scrapHistory": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "timeline": { "type": "array" },
+        "messages": { "type": "array" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "globalOrderNumber", "partyOrderNumber", "partyId", "partyName", "partyCode",
+        "partyPortalGmail", "portalEnabled", "poRef", "orderDate", "dueDate", "priority",
+        "status", "productionStage", "transport", "lrNumber", "invoiceNumber", "baleCount",
+        "toleranceClosed", "paymentTerms", "notes", "placedByRole", "placedByName",
+        "lineItems", "totalOrderedQty", "totalDispatchedQty", "subtotal", "gstAmount",
+        "totalAmount", "timeline", "messages", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "CRM support, document, and service tickets generated by parties via the Client Portal or by admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "partyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "partyCode": { "type": "string", "maxLength": 12 },
+        "partyPortalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "orderRef": { "type": "string", "maxLength": 40 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "department": { "type": "string", "maxLength": 60 },
+        "priority": { "type": "string", "enum": ["Low", "Normal", "High", "Urgent"] },
+        "contactPhone": { "type": "string", "maxLength": 30 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1200 },
+        "resolutionSummary": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved"] },
+        "raisedByRole": { "type": "string", "enum": ["super_admin", "admin", "data_operator", "client"] },
+        "raisedByName": { "type": "string", "maxLength": 120 },
+        "attachments": { "type": "array", "description": "Bounded list (max 20) of Photo/PDF attachment metadata objects referencing authenticated /api/crm/files/{id} endpoints." },
+        "replies": { "type": "array" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ticketNumber", "partyId", "partyName", "partyPortalGmail", "portalEnabled",
+        "orderRef", "category", "subject", "description", "status", "raisedByRole",
+        "raisedByName", "replies", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "PackingSlip": {
+      "title": "PackingSlip",
+      "description": "Dispatch packing slip linked to a party and optional sales order, with sequential serial number, transport, booking station, and itemized line items.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "serialNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "partySerialNumber": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "partyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "partyCode": { "type": "string", "maxLength": 12 },
+        "partyPortalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 60 },
+        "transport": { "type": "string", "maxLength": 100 },
+        "bookingStation": { "type": "string", "maxLength": 100 },
+        "baleCount": { "type": "integer" },
+        "lrNumber": { "type": "string", "maxLength": 60 },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "items": { "type": "array" },
+        "totalQuantity": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "packingSupervisor": { "type": "string", "maxLength": 120 },
+        "billingManager": { "type": "string", "maxLength": 120 },
+        "taggedStakeholders": { "type": "array" },
+        "stakeholderMessages": { "type": "array" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "serialNumber", "date", "partyId", "partyName", "partyCode",
+        "partyPortalGmail", "portalEnabled", "orderId", "orderNumber",
+        "transport", "bookingStation", "baleCount", "lrNumber", "remarks",
+        "items", "totalQuantity", "grandTotal", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "BaleMovement": {
+      "title": "BaleMovement",
+      "description": "Bale movement and daily dispatch register tracking Bale No., auto-fetched Quality & Transport, Carrier, Supervisor, and optional Invoice No.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "baleNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "movementDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "movementTime": { "type": "string", "maxLength": 20 },
+        "quality": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "transport": { "type": "string", "maxLength": 120 },
+        "carrier": { "type": "string", "maxLength": 120 },
+        "supervisor": { "type": "string", "maxLength": 120 },
+        "invoiceNumber": { "type": "string", "maxLength": 60 },
+        "packingSlipId": { "type": "string", "maxLength": 128 },
+        "packingSlipNumber": { "type": "string", "maxLength": 60 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "orderNumber": { "type": "string", "maxLength": 60 },
+        "partyId": { "type": "string", "maxLength": 128 },
+        "partyName": { "type": "string", "maxLength": 120 },
+        "partyPortalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["In Godown", "Loaded in Carrier", "Dispatched", "Delivered"] },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "baleNumber", "movementDate", "movementTime", "quality", "transport",
+        "carrier", "supervisor", "invoiceNumber", "packingSlipId", "packingSlipNumber",
+        "orderId", "orderNumber", "partyId", "partyName", "partyPortalGmail",
+        "portalEnabled", "status", "remarks", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "MasterRecord": {
+      "title": "MasterRecord",
+      "description": "Unified master directory record for Client contacts, Managers, Supervisors, Employees, Staff, Transports, Warpers, Loom Operators, Carriers, and Other mill/dispatch entities with integrated Google Portal Access.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["Client", "Manager", "Supervisor", "Employee", "Staff", "Transport", "Warper", "Loom Operator", "Carrier", "Other"] },
+        "code": { "type": "string", "maxLength": 24 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "contactPerson": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 200 },
+        "department": { "type": "string", "maxLength": 80 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "shiftOrRoute": { "type": "string", "maxLength": 80 },
+        "city": { "type": "string", "maxLength": 80 },
+        "gstOrIdNumber": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "On Hold"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "portalEnabled": { "type": "boolean", "description": "Whether Google portal login access is enabled for this master." },
+        "portalEmail": { "type": "string", "maxLength": 200, "description": "Lowercase Google/Gmail address provisioned for portal access." },
+        "portalRole": { "type": "string", "enum": ["super_admin", "admin", "data_operator", "client"], "description": "RBAC workspace tier granted when this master signs in." },
+        "linkedPartyId": { "type": "string", "maxLength": 128, "description": "Optional linked Buyer Party ID when portalRole is client." },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "category", "code", "name", "contactPerson", "phone", "email",
+        "department", "designation", "shiftOrRoute", "city", "gstOrIdNumber",
+        "status", "notes", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "Vendor": {
+      "title": "Vendor",
+      "description": "Local textile market vendor supplying finished textile goods with Gmail Vendor Portal access.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 16, "pattern": "^[A-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "marketOrCity": { "type": "string", "maxLength": 80 },
+        "gstin": { "type": "string", "maxLength": 30 },
+        "contactName": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "portalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "On Hold"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "code", "name", "marketOrCity", "gstin", "contactName", "phone",
+        "portalGmail", "portalEnabled", "status", "notes", "ownerUid",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "PurchaseEntry": {
+      "title": "PurchaseEntry",
+      "description": "Finished textile goods purchase & godown inward chalan (G1 / G2) with unique entry number, itemized Quality/Qty/Unit/Description/Rate/Amount, mandatory Goods Received By finalisation, and external Invoice/PDF attachments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "purchaseDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "godown": { "type": "string", "enum": ["G1", "G2"] },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "vendorCode": { "type": "string", "maxLength": 16 },
+        "vendorPortalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "chalanNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "invoiceNumber": { "type": "string", "maxLength": 60 },
+        "items": { "type": "array" },
+        "totalQuantity": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Finalised"] },
+        "goodsReceivedBy": { "type": "string", "maxLength": 120 },
+        "finalisedAt": { "type": "string", "maxLength": 40 },
+        "finalisedBy": { "type": "string", "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "attachments": { "type": "array" },
+        "purchaseOrderId": { "type": "string", "maxLength": 128 },
+        "purchaseOrderNumber": { "type": "string", "maxLength": 40 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "entryNumber", "purchaseDate", "godown", "vendorId", "vendorName",
+        "vendorCode", "vendorPortalGmail", "portalEnabled", "chalanNumber",
+        "invoiceNumber", "items", "totalQuantity", "totalAmount", "status",
+        "goodsReceivedBy", "finalisedAt", "finalisedBy", "remarks",
+        "attachments", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "Purchase Order (PO) issued to a local market textile vendor for Godown G1 or G2, with optional Sales Order linking and tenant-isolated Vendor Portal visibility.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "poNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "poDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "expectedDeliveryDate": { "type": "string", "maxLength": 20 },
+        "godown": { "type": "string", "enum": ["G1", "G2"] },
+        "vendorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vendorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "vendorCode": { "type": "string", "maxLength": 16 },
+        "vendorPortalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "salesOrderId": { "type": "string", "maxLength": 128 },
+        "salesOrderNumber": { "type": "string", "maxLength": 60 },
+        "salesOrderPartyName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "totalQuantity": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Issued", "Partially Received", "Completed", "Cancelled"] },
+        "paymentTerms": { "type": "string", "maxLength": 80 },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "poNumber", "poDate", "expectedDeliveryDate", "godown",
+        "vendorId", "vendorName", "vendorCode", "vendorPortalGmail", "portalEnabled",
+        "salesOrderId", "salesOrderNumber", "salesOrderPartyName",
+        "items", "totalQuantity", "totalAmount", "status", "paymentTerms",
+        "remarks", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "ManufacturingUnitConfig": {
+      "title": "ManufacturingUnitConfig",
+      "description": "Custom plant name, unit code, supervisor, and location configuration for each of the 7 Manufacturing Units (unit_1 through unit_7).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["unit_1", "unit_2", "unit_3", "unit_4", "unit_5", "unit_6", "unit_7"] },
+        "unitKey": { "type": "string", "enum": ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6", "Unit 7"] },
+        "unitCode": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "plantName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "supervisorName": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "unitKey", "unitCode", "plantName", "supervisorName",
+        "location", "notes", "updatedByUid", "updatedAt"
+      ]
+    },
+    "LoomRecord": {
+      "title": "LoomRecord",
+      "description": "Manufacturing floor loom asset across 7 customizable Manufacturing Units tracking Loom Number, Loom Type, Loom Size, Running Quality, Beam Number, Warp/Weft Specs, separate Day & Night Shift Operators, Supervisor, Operational Status, and Last 5 Running Quality Details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "unit": { "type": "string", "enum": ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6", "Unit 7"] },
+        "loomNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "loomType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "loomSize": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "runningQuality": { "type": "string", "maxLength": 140 },
+        "runningQualityShade": { "type": "string", "maxLength": 80 },
+        "beamNumber": { "type": "string", "maxLength": 60 },
+        "warpWeftSpec": { "type": "string", "maxLength": 140 },
+        "runningSince": { "type": "string", "maxLength": 20 },
+        "shiftName": { "type": "string", "maxLength": 60 },
+        "shiftTiming": { "type": "string", "maxLength": 60 },
+        "operatorName": { "type": "string", "maxLength": 120 },
+        "dayShiftOperator": { "type": "string", "maxLength": 120 },
+        "dayShiftTiming": { "type": "string", "maxLength": 60 },
+        "nightShiftOperator": { "type": "string", "maxLength": 120 },
+        "nightShiftTiming": { "type": "string", "maxLength": 60 },
+        "supervisorName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Running", "Beam Change", "Maintenance", "Idle"] },
+        "qualityHistory": { "type": "array" },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "unit", "loomNumber", "loomType", "loomSize",
+        "runningQuality", "runningQualityShade", "beamNumber", "warpWeftSpec", "runningSince",
+        "shiftName", "shiftTiming", "operatorName",
+        "dayShiftOperator", "dayShiftTiming", "nightShiftOperator", "nightShiftTiming",
+        "supervisorName", "status", "qualityHistory", "remarks",
+        "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "LoomProductionLog": {
+      "title": "LoomProductionLog",
+      "description": "Daily Day/Night shift production meter log recorded per loom with quality, beam number, operator, produced quantity, efficiency, and downtime remarks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "logDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "shift": { "type": "string", "enum": ["Day Shift", "Night Shift"] },
+        "unit": { "type": "string", "enum": ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6", "Unit 7"] },
+        "loomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "loomNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "runningQuality": { "type": "string", "maxLength": 140 },
+        "beamNumber": { "type": "string", "maxLength": 60 },
+        "operatorName": { "type": "string", "maxLength": 120 },
+        "supervisorName": { "type": "string", "maxLength": 120 },
+        "producedQty": { "type": "number" },
+        "outputUnit": { "type": "string", "enum": ["Mtr", "Pcs", "Thaan", "Kg"] },
+        "efficiencyNote": { "type": "string", "maxLength": 120 },
+        "downtimeRemarks": { "type": "string", "maxLength": 400 },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recordedByEmail": { "type": "string", "maxLength": 200 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "logDate", "shift", "unit", "loomId", "loomNumber",
+        "runningQuality", "beamNumber", "operatorName", "supervisorName",
+        "producedQty", "outputUnit", "efficiencyNote", "downtimeRemarks",
+        "recordedByName", "recordedByEmail", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "WarpBeam": {
+      "title": "WarpBeam",
+      "description": "Warp & Beam register entry tracking auto-generated Beam Number, Warp Number, Quality (kept separate from Powerloom running quality), Mill Unit, Quantity (Pairs), Length, Gross Weight, Weight of Beam Pipe, Net Weight, Reed Space, No. of Threads, Yarn Count, Warper Name, and placement status (In Stock, Loaded on Powerloom, or Completed).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "beamNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "warpNumber": { "type": "string", "maxLength": 60 },
+        "quality": { "type": "string", "minLength": 1, "maxLength": 140, "description": "Mandatory beam quality picked from Items Catalog or entered custom; stored independently from Powerloom runningQuality." },
+        "beamDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "millUnit": {
+          "type": "string",
+          "enum": ["Unit 1", "Unit 2", "Unit 3", "Unit 4", "Unit 5", "Unit 6", "Unit 7"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["In Stock", "Loaded on Powerloom", "Completed"]
+        },
+        "quantityPairs": { "type": "number" },
+        "length": { "type": "number" },
+        "lengthUnit": { "type": "string", "enum": ["Mtr", "Yds"] },
+        "grossWeight": { "type": "number" },
+        "beamPipeWeight": { "type": "number" },
+        "netWeight": { "type": "number" },
+        "reedSpace": { "type": "string", "maxLength": 60 },
+        "noOfThreads": { "type": "number" },
+        "yarnCount": { "type": "string", "maxLength": 80 },
+        "warperName": { "type": "string", "maxLength": 120 },
+        "loomId": { "type": "string", "maxLength": 128 },
+        "loomNumber": { "type": "string", "maxLength": 40 },
+        "runningQuality": { "type": "string", "maxLength": 140 },
+        "issuedToLoomDate": { "type": "string", "maxLength": 20 },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "beamNumber", "warpNumber", "quality", "beamDate", "millUnit", "status",
+        "quantityPairs", "length", "lengthUnit", "grossWeight", "beamPipeWeight", "netWeight",
+        "reedSpace", "noOfThreads", "yarnCount", "warperName",
+        "loomId", "loomNumber", "runningQuality", "issuedToLoomDate", "remarks",
+        "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "Pricelist": {
+      "title": "Pricelist",
+      "description": "Rate card / Pricelist with auto-generated Pricelist Number (PL-1001+), Date of Creation, Date of Validity, Payment Terms, Quality/Rate/Unit lines, and optional tagging to one or multiple Buyer Parties with Client Portal visibility.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pricelistNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "createdDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "validUntil": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "paymentTerms": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["Active", "Draft", "Inactive"] },
+        "partyIds": { "type": "array", "description": "Bounded list (max 100) of tagged Buyer Party document IDs." },
+        "partyNames": { "type": "array", "description": "Bounded list (max 100) of tagged Buyer Party display names." },
+        "partyPortalGmails": { "type": "array", "description": "Bounded list (max 100) of lowercase Gmail addresses for tagged parties with active Client Portal access." },
+        "items": { "type": "array", "description": "Bounded list (1 to 200) of Quality, Rate, and Unit pricing rows." },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "pricelistNumber", "name", "createdDate", "validUntil",
+        "paymentTerms", "status", "partyIds", "partyNames", "partyPortalGmails",
+        "items", "remarks", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "DutyAssignment": {
+      "title": "DutyAssignment",
+      "description": "Operational duty assignment record tagging one or more Supervisors, Admins, Employees, and Transporters with shift, priority, linked ERP reference, instructions, and live completion status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dutyNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dutyCategory": {
+          "type": "string",
+          "enum": [
+            "Sales & Dispatch",
+            "Production & Looms",
+            "Warp & Beam",
+            "Transport & Loading",
+            "Godown & Purchase",
+            "Quality & Inspection",
+            "Admin & Accounts",
+            "General Mill Duty"
+          ]
+        },
+        "dutyDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "shift": { "type": "string", "enum": ["Day Shift", "Night Shift", "General / Full Day"] },
+        "priority": { "type": "string", "enum": ["Low", "Normal", "High", "Urgent"] },
+        "status": { "type": "string", "enum": ["Assigned", "In Progress", "Completed", "On Hold", "Cancelled"] },
+        "locationOrUnit": { "type": "string", "maxLength": 100 },
+        "linkedModule": {
+          "type": "string",
+          "enum": ["None", "Sales Order", "Packing Slip", "Bale Movement", "Loom", "Warp Beam", "Purchase"]
+        },
+        "linkedRefId": { "type": "string", "maxLength": 128 },
+        "linkedRefNumber": { "type": "string", "maxLength": 80 },
+        "taggedAssignees": { "type": "array", "description": "Bounded list (1 to 25) of tagged personnel objects with roleTag (Supervisor, Admin, Employee, Transporter), name, optional email/phone, and per-person duty note." },
+        "taggedRoleTags": { "type": "array", "description": "Bounded list (1 to 4) of distinct tagged roles from [Supervisor, Admin, Employee, Transporter]." },
+        "taggedEmails": { "type": "array", "description": "Bounded list (0 to 25) of lowercase emails for tagged personnel." },
+        "instructions": { "type": "string", "maxLength": 1200 },
+        "completionNotes": { "type": "string", "maxLength": 600 },
+        "assignedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "assignedByEmail": { "type": "string", "maxLength": 200 },
+        "assignedByRole": { "type": "string", "enum": ["super_admin", "admin", "data_operator", "client"] },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "completedBy": { "type": "string", "maxLength": 120 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "dutyNumber", "title", "dutyCategory", "dutyDate", "dueDate",
+        "shift", "priority", "status", "locationOrUnit", "linkedModule",
+        "linkedRefId", "linkedRefNumber", "taggedAssignees", "taggedRoleTags",
+        "taggedEmails", "instructions", "completionNotes", "assignedByName",
+        "assignedByEmail", "assignedByRole", "completedAt", "completedBy",
+        "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "AuditChainHead": {
+      "title": "AuditChainHead",
+      "description": "Zero-PII monotonic chain-head pointer used by all authenticated roles to append SHA-256 hash-linked audit entries without reading auditLogs.",
+      "type": "object",
+      "properties": {
+        "nextSeq": { "type": "integer", "minimum": 2 },
+        "lastHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nextSeq", "lastHash", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable, SHA-256 hash-chained audit trail entry capturing actor, module, action, structured before/after diffs, and mandatory compliance reason.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "auditNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "seqNumber": { "type": "integer", "minimum": 1 },
+        "module": {
+          "type": "string",
+          "enum": [
+            "Auth & 2FA",
+            "Sales Orders",
+            "Pricelists",
+            "Packing Slips",
+            "Bale Movements",
+            "Purchases & Vendors",
+            "Looms & Production",
+            "Warp & Beams",
+            "Duty Assignments",
+            "Parties & Portal",
+            "Items Catalog",
+            "Masters Hub",
+            "Access Rights",
+            "CRM & Tickets",
+            "Audit & Compliance"
+          ]
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "CREATE",
+            "UPDATE",
+            "DELETE",
+            "STATUS_CHANGE",
+            "AUTH_LOGIN",
+            "TOTP_VERIFY",
+            "TOTP_ENROLL",
+            "TOTP_RESET",
+            "ROLE_CHANGE",
+            "EXPORT"
+          ]
+        },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "entityRef": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "changes": { "type": "array", "description": "Bounded list (0 to 25) of structured before/after field diff objects ({ field, before, after })." },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "actorRole": { "type": "string", "enum": ["super_admin", "admin", "data_operator", "client"] },
+        "prevHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "entryHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "createdAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "auditNumber", "seqNumber", "module", "action", "severity",
+        "entityType", "entityId", "entityRef", "summary", "reason", "changes",
+        "actorUid", "actorName", "actorEmail", "actorRole",
+        "prevHash", "entryHash", "createdAtIso", "createdAt"
+      ]
+    },
+    "AccessPolicy": {
+      "title": "AccessPolicy",
+      "description": "Super Admin-governed role or per-user access policy controlling module visibility, capability powers, and numerical/operational limitations for Managers, Staff, Clients, and Vendors.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "scope": { "type": "string", "enum": ["role", "user"] },
+        "targetKey": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "userType": { "type": "string", "enum": ["manager", "staff", "agent", "client", "vendor"] },
+        "enabled": { "type": "boolean" },
+        "allowedModules": { "type": "array" },
+        "powers": { "type": "object" },
+        "limitations": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByEmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "scope", "targetKey", "targetLabel", "userType", "enabled",
+        "allowedModules", "powers", "limitations", "notes",
+        "updatedByUid", "updatedByEmail", "createdAt", "updatedAt"
+      ]
+    },
+    "Agent": {
+      "title": "Agent",
+      "description": "Sales Agent / Indent Broker managing assigned Buyer Parties in an Agent-to-Party hierarchy with verified Gmail portal sign-in and admin approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 24 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "city": { "type": "string", "maxLength": 80 },
+        "territory": { "type": "string", "maxLength": 100 },
+        "portalGmail": { "type": "string", "format": "email", "minLength": 3, "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "approvalStatus": { "type": "string", "enum": ["Pending", "Active", "Suspended"] },
+        "commissionPct": { "type": "number" },
+        "nextOrderSeq": { "type": "integer", "minimum": 1, "description": "Atomic per-agent sequential order counter for separate agent order serial numbers." },
+        "notes": { "type": "string", "maxLength": 400 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "name", "code", "phone", "city", "territory",
+        "portalGmail", "portalEnabled", "approvalStatus", "commissionPct",
+        "notes", "ownerUid", "createdAt", "updatedAt"
+      ]
+    },
+    "InboxEvent": {
+      "title": "InboxEvent",
+      "description": "Append-only real-time inbox notification event powering Firestore onSnapshot instant notifications for Sales Order, CRM Ticket, Packing Slip, and internal Operation Chat messages with strict role and Gmail tenant isolation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["order", "ticket", "packing", "operation"] },
+        "entityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "refNumber": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "partyName": { "type": "string", "maxLength": 120 },
+        "partyPortalGmail": { "type": "string", "maxLength": 200 },
+        "portalEnabled": { "type": "boolean" },
+        "agentPortalGmail": { "type": "string", "maxLength": 200 },
+        "agentPortalEnabled": { "type": "boolean" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "senderUsername": { "type": "string", "maxLength": 60 },
+        "senderRole": { "type": "string", "enum": ["super_admin", "admin", "data_operator", "client"] },
+        "preview": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "mentions": { "type": "array", "description": "Bounded list (max 15) of lowercase @mentioned handles." },
+        "taggedStakeholders": { "type": "array", "description": "Bounded list (max 3) subset of Party, Supervisor, Manager." },
+        "timeLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "sentAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "channel", "entityId", "refNumber", "partyName",
+        "partyPortalGmail", "portalEnabled", "agentPortalGmail", "agentPortalEnabled",
+        "senderUid", "senderName", "senderUsername", "senderRole",
+        "preview", "mentions", "taggedStakeholders", "timeLabel", "sentAtIso", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles storing workspace role (super_admin, admin, data_operator, or client) and organization preferences."
+    },
+    "/staffRoles/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffRoleAssignment" },
+      "description": "Email-keyed access rights registry provisioning Super Admin, Admin, and Data Operator roles."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Legacy trusted admin role membership registry."
+    },
+    "/counters/{counterId}": {
+      "schema": { "$ref": "#/entities/GlobalCounter" },
+      "description": "Atomic sequential counters for Global Sale Orders, Packing Slips, Purchase Entries, Purchase Orders, Warp Beams, Pricelists, and Duty Assignments."
+    },
+    "/parties/{partyId}": {
+      "schema": { "$ref": "#/entities/Party" },
+      "description": "Buyer parties with unique partywise sequence counters and Gmail Client Portal configuration."
+    },
+    "/items/{itemId}": {
+      "schema": { "$ref": "#/entities/CatalogItem" },
+      "description": "Handloom & wholesale item catalog."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/SalesOrder" },
+      "description": "Sales orders with Global & Partywise serials, line items, dispatch fulfillment, and Gmail portal isolation."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Client document and service requests (Ledger, LR Copy, GST Invoice)."
+    },
+    "/packingSlips/{slipId}": {
+      "schema": { "$ref": "#/entities/PackingSlip" },
+      "description": "Dispatch packing slips with Date, Serial Number, Party Name, Order Number, Transport, Booking Station, and SR/Quality/Description/Qty/Unit/Rate/Total rows."
+    },
+    "/baleMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/BaleMovement" },
+      "description": "Bale movement register and daybook records with auto-fetched Quality & Transport, Carrier, Supervisor, and optional Invoice Number."
+    },
+    "/masters/{masterId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Operational and personnel masters directory covering Client contacts, Managers, Supervisors, Employees, Staff, Transports, Warpers, Loom Operators, Carriers, and Other entities."
+    },
+    "/vendors/{vendorId}": {
+      "schema": { "$ref": "#/entities/Vendor" },
+      "description": "Local textile market vendors supplying finished textile goods with Gmail Vendor Portal configuration."
+    },
+    "/purchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/PurchaseEntry" },
+      "description": "Finished textile goods purchase & godown inward challans (G1 / G2) with unique entry numbers, mandatory Goods Received By finalisation, external Invoice/PDF attachments, optional Purchase Order linking, and Vendor Portal isolation."
+    },
+    "/purchaseOrders/{poId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Vendor Purchase Orders (PO-1001+) for Godowns G1 / G2 with optional Sales Order linking and Vendor Portal isolation."
+    },
+    "/manufacturingUnits/{unitId}": {
+      "schema": { "$ref": "#/entities/ManufacturingUnitConfig" },
+      "description": "Custom Plant Names, Unit Codes, Supervisors, and Locations for the 7 Manufacturing Units (unit_1 through unit_7)."
+    },
+    "/looms/{loomId}": {
+      "schema": { "$ref": "#/entities/LoomRecord" },
+      "description": "Loom Management register across 7 customizable Manufacturing Units tracking Loom Type, Size, Running Quality, Beam & Warp/Weft Specs, Day & Night Shift Operators, Status, and Last 5 Running Quality Details."
+    },
+    "/loomProductionLogs/{logId}": {
+      "schema": { "$ref": "#/entities/LoomProductionLog" },
+      "description": "Daily Day/Night shift production meter logs per loom with operator, running quality, beam number, produced meters, and downtime notes."
+    },
+    "/warpBeams/{beamId}": {
+      "schema": { "$ref": "#/entities/WarpBeam" },
+      "description": "Warp & Beam inventory and powerloom issuance register with auto-generated Beam Numbers (BM-1001+), Quantity in Pairs, Length, Gross/Pipe/Net Weight, Reed Space, No. of Threads, Yarn Count, Warper Name, Warp Number, and Mill Unit."
+    },
+    "/pricelists/{pricelistId}": {
+      "schema": { "$ref": "#/entities/Pricelist" },
+      "description": "Party-taggable Quality/Rate/Unit pricelists with Date of Creation, Date of Validity, Payment Terms, and tenant-isolated Client Portal access."
+    },
+    "/dutyAssignments/{dutyId}": {
+      "schema": { "$ref": "#/entities/DutyAssignment" },
+      "description": "Operational duty assignments tagging Supervisors, Admins, Employees, and Transporters with auto-generated Duty Numbers (DTY-1001+), shift, priority, optional ERP links, and live status tracking."
+    },
+    "/settings/auditChainHead": {
+      "schema": { "$ref": "#/entities/AuditChainHead" },
+      "description": "Zero-PII forward-only audit chain head storing nextSeq and lastHash for atomic SHA-256 hash linking."
+    },
+    "/auditLogs/{auditId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Strictly append-only, immutable, SHA-256 hash-chained Audit Trail readable exclusively by Super Admin."
+    },
+    "/accessPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/AccessPolicy" },
+      "description": "Super Admin-managed access, powers, and limitations policies for Managers, Staff, Agents, Clients, Vendors, and individual user overrides."
+    },
+    "/agents/{agentId}": {
+      "schema": { "$ref": "#/entities/Agent" },
+      "description": "Sales Agents / Dalals managing assigned Buyer Parties in an Agent-to-Party hierarchy with Gmail portal isolation and admin approval."
+    },
+    "/inboxEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/InboxEvent" },
+      "description": "Append-only real-time inbox notification stream monitored via Firestore onSnapshot for instant cross-user message alerts across Sales Orders, CRM Tickets, and Packing Slips."
+    }
+  }
+}

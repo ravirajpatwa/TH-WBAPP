@@ -1,0 +1,3603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THAKUR HANDLOOM — Sales Order & Mill ERP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #fafafa;
+      color: #09090b;
+      -webkit-font-smoothing: antialiased;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Smooth custom scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d4d4d8;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #a1a1aa;
+    }
+    /* Right-to-Left Order Status Marquee */
+    @keyframes orderMarqueeRTL {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .animate-order-marquee {
+      display: flex;
+      width: max-content;
+      animation: orderMarqueeRTL 36s linear infinite;
+    }
+    .animate-order-marquee:hover {
+      animation-play-state: paused;
+    }
+    /* Circular progress transition */
+    circle.progress-ring {
+      transition: stroke-dashoffset 0.35s ease;
+      transform: rotate(-90deg);
+      transform-origin: 50% 50%;
+    }
+    /* Print Slip Mode */
+    @media print {
+      body * {
+        visibility: hidden !important;
+      }
+      #print-slip-area, #print-slip-area * {
+        visibility: visible !important;
+      }
+      #print-slip-area {
+        position: fixed !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        padding: 20px !important;
+        z-index: 99999 !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-zinc-50 text-zinc-950 selection:bg-zinc-900 selection:text-white">
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[90] flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-zinc-200/80">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-zinc-950 text-white flex items-center justify-center font-extrabold text-xs tracking-tighter shrink-0 shadow-sm">
+          TH
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="font-extrabold text-sm sm:text-base tracking-tight text-zinc-950 truncate">THAKUR HANDLOOM</span>
+            <span class="hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 text-zinc-600 border border-zinc-200">ERP v4.2</span>
+          </div>
+          <p class="text-[10px] text-zinc-500 hidden sm:block truncate">Handloom &amp; Textile Sales Order Management</p>
+        </div>
+      </div>
+
+      <!-- Role Switcher Pills -->
+      <div class="flex items-center bg-zinc-100 p-1 rounded-xl border border-zinc-200/70">
+        <button id="role-btn-admin" onclick="switchRole('admin')" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all bg-zinc-950 text-white shadow-sm">
+          Operations
+        </button>
+        <button id="role-btn-agent" onclick="switchRole('agent')" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all text-zinc-600 hover:text-zinc-950">
+          Agent Portal
+        </button>
+        <button id="role-btn-party" onclick="switchRole('party')" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all text-zinc-600 hover:text-zinc-950">
+          Client Portal
+        </button>
+      </div>
+
+      <!-- Primary Actions & Compact More Menu -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="header-new-order-btn" onclick="openNewOrderModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-semibold shadow-sm transition-all active:scale-95">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+          <span class="hidden sm:inline">New Sales Order</span>
+          <span class="sm:hidden">New SO</span>
+          <kbd class="hidden lg:inline-block ml-1 px-1.5 py-0.2 text-[10px] font-mono-code bg-zinc-800 text-zinc-300 rounded">N</kbd>
+        </button>
+
+        <div class="relative" id="header-more-wrapper">
+          <button onclick="toggleHeaderMoreMenu()" class="p-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700 text-xs font-semibold transition-colors" title="More Options">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 12.75a.75.75 0 110-1.5.75.75 0 010 1.5zM12 18.75a.75.75 0 110-1.5.75.75 0 010 1.5z"/></svg>
+          </button>
+          <div id="header-more-menu" class="hidden absolute right-0 mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-zinc-200 py-1.5 z-50 text-xs">
+            <button onclick="toggleHeaderMoreMenu(); toggleShortcutHelpModal(true)" class="w-full px-3.5 py-2 text-left hover:bg-zinc-50 flex items-center justify-between text-zinc-700 font-medium">
+              <span>Keyboard Shortcuts</span>
+              <kbd class="px-1.5 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code text-[10px]">?</kbd>
+            </button>
+            <button onclick="toggleHeaderMoreMenu(); exportOrdersCSV()" class="w-full px-3.5 py-2 text-left hover:bg-zinc-50 flex items-center justify-between text-zinc-700 font-medium">
+              <span>Export Orders CSV</span>
+              <span class="text-zinc-400">↓</span>
+            </button>
+            <div class="my-1 border-t border-zinc-100"></div>
+            <button onclick="toggleHeaderMoreMenu(); confirmResetDemoData()" class="w-full px-3.5 py-2 text-left hover:bg-rose-50 text-rose-600 font-medium">
+              Reset Demo Data
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Order Status Marquee (Right to Left in Lifecycle Order) -->
+    <div id="order-status-marquee-bar" class="bg-zinc-950 text-white border-t border-zinc-800 overflow-hidden h-8 flex items-center"></div>
+  </header>
+
+  <!-- Main Workspace Root -->
+  <main id="app-root" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-5 pb-28"></main>
+
+  <!-- Bottom-Center Gemini-Powered Quick Entry Command Bar -->
+  <div id="quick-entry-dock" class="fixed bottom-3 inset-x-0 z-30 px-3 pointer-events-none">
+    <div class="max-w-2xl mx-auto pointer-events-auto">
+      <!-- Expanded AI Suggestion Drawer -->
+      <div id="quick-entry-helper" class="hidden mb-2 bg-white/95 backdrop-blur-md border border-zinc-200 rounded-2xl shadow-xl p-3 text-xs space-y-2.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-1.5 font-semibold text-zinc-800">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">✦</span>
+            <span>Gemini Smart Order Parser — Natural English, Hinglish, or #Tags</span>
+          </div>
+          <button onclick="toggleQuickEntryHelper(false)" class="text-zinc-400 hover:text-zinc-700 px-1.5 py-0.5 rounded-lg">Esc</button>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" onclick="applyQuickPromptExample('Raymond 1500 mtrs Cambric Poplin in Navy Blue urgent via VRL')" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/70 font-medium transition-colors">
+            "Raymond 1500 mtrs Cambric Poplin in Navy Blue urgent via VRL"
+          </button>
+          <button type="button" onclick="applyQuickPromptExample('Arvind Mills 800 mtr Mulmul White and 600 mtr Tussar Silk Natural')" class="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-medium transition-colors">
+            "Arvind Mills 800 mtr Mulmul White &amp; 600 mtr Tussar Silk"
+          </button>
+          <button type="button" onclick="applyQuickPromptExample('#FAB #SLUB *1200 @245')" class="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-mono-code text-[11px] transition-colors">
+            #FAB #SLUB *1200 @245
+          </button>
+        </div>
+      </div>
+
+      <!-- Command Input Pill -->
+      <form onsubmit="handleQuickEntrySubmit(event)" class="bg-zinc-950 text-white rounded-2xl shadow-2xl border border-zinc-800 p-1.5 flex items-center gap-2">
+        <div class="pl-2.5 flex items-center gap-1.5 shrink-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-[11px] font-bold tracking-wide text-indigo-300 hidden sm:inline">GEMINI AI</span>
+        </div>
+        <input
+          id="quick-entry-input"
+          type="text"
+          onfocus="toggleQuickEntryHelper(true)"
+          oninput="updateQuickEntryClearBtn()"
+          placeholder="Type order naturally: 'Raymond 1200 mtrs Poplin Navy via VRL' or press Q..."
+          class="flex-1 bg-transparent text-xs sm:text-sm text-white placeholder-zinc-400 focus:outline-none py-1.5 px-1 min-w-0"
+          autocomplete="off"
+        />
+        <button type="button" id="quick-entry-clear" onclick="clearQuickEntryInput()" class="hidden text-zinc-400 hover:text-white px-1.5 text-sm font-bold" title="Clear">
+          &times;
+        </button>
+        <button type="submit" id="quick-entry-submit-btn" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shrink-0 transition-all flex items-center gap-1.5">
+          <span>Book Order</span>
+          <kbd class="hidden sm:inline px-1.5 py-0.2 bg-indigo-700 rounded font-mono-code text-[10px]">↵</kbd>
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Slide-Over Order Details Drawer -->
+  <div id="order-drawer-backdrop" class="hidden fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-xs flex justify-end" onclick="if(event.target===this) closeOrderDrawer()">
+    <div id="order-drawer-panel" class="w-full max-w-2xl bg-white h-full shadow-2xl border-l border-zinc-200 flex flex-col overflow-hidden"></div>
+  </div>
+
+  <!-- New Sales Order Modal -->
+  <div id="new-order-modal" class="hidden fixed inset-0 z-50 bg-zinc-950/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto" onclick="if(event.target===this) closeNewOrderModal()">
+    <div class="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden my-auto">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 bg-zinc-950 text-white flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold tracking-tight">Create New Sales Order</h2>
+            <span id="modal-role-mode-badge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+              Operations Mode
+            </span>
+          </div>
+          <p class="text-[11px] text-zinc-400 mt-0.5">Dual Serial Allocation (Global SO# + Party-Specific Sequence)</p>
+        </div>
+        <button onclick="closeNewOrderModal()" class="w-8 h-8 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center justify-center text-lg">&times;</button>
+      </div>
+
+      <form id="new-order-form" onsubmit="event.preventDefault(); submitNewOrder();" class="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+        <!-- Live Dual Serial Preview Bar -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3 rounded-xl bg-zinc-50 border border-zinc-200/80">
+          <div>
+            <span class="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 block">Global Serial</span>
+            <span id="preview-global-serial" class="font-mono-code text-xs sm:text-sm font-bold text-zinc-950">SO-1005</span>
+          </div>
+          <div>
+            <span class="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 block">Party Serial</span>
+            <span id="preview-party-serial" class="font-mono-code text-xs sm:text-sm font-bold text-indigo-600">RYMD-03</span>
+          </div>
+          <div>
+            <span class="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 block">Order Date</span>
+            <input type="date" id="order-date-input" required class="mt-0.5 w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-xs font-medium" />
+          </div>
+          <div>
+            <span class="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 block">Priority</span>
+            <select id="order-priority-input" class="mt-0.5 w-full bg-white border border-zinc-200 rounded-lg px-2 py-1 text-xs font-medium">
+              <option value="Normal">Normal</option>
+              <option value="Urgent">Urgent</option>
+              <option value="VIP Dispatch">VIP Dispatch</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Party Selection + Inline New Party Creation -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-zinc-800">Buyer Party / Customer *</label>
+            <button type="button" id="toggle-inline-party-btn" onclick="toggleInlineNewPartyBox()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold border border-indigo-200/80 transition-colors">
+              <span>+ New Party</span>
+            </button>
+          </div>
+
+          <!-- Inline Quick Party Registration Drawer -->
+          <div id="inline-new-party-box" class="hidden p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-950">Quick Register Buyer Party</span>
+              <button type="button" onclick="toggleInlineNewPartyBox(false)" class="text-xs text-indigo-500 hover:text-indigo-800 font-semibold">Cancel</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-700 block mb-1">Party Name *</label>
+                <input type="text" id="inline-party-name" oninput="autoSuggestInlinePartyCode()" placeholder="e.g., Siyaram Silk Mills" class="w-full px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-700 block mb-1">Serial Prefix Code *</label>
+                <input type="text" id="inline-party-code" maxlength="6" placeholder="e.g., SYRM" class="w-full px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs font-mono-code uppercase" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-700 block mb-1">City / Market Hub *</label>
+                <input type="text" id="inline-party-city" placeholder="e.g., Mumbai" class="w-full px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-700 block mb-1">Buyer Gmail Login *</label>
+                <input type="email" id="inline-party-email" placeholder="orders@party.gmail.com" class="w-full px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-700 block mb-1">Assigned Sales Agent</label>
+                <select id="inline-party-agent" class="w-full px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs"></select>
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-700 block mb-1">Credit Limit (₹)</label>
+                <input type="number" id="inline-party-credit" value="500000" min="0" step="50000" class="w-full px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white text-xs" />
+              </div>
+            </div>
+            <div class="flex justify-end">
+              <button type="button" onclick="saveInlineNewParty()" class="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs">
+                Save &amp; Select Party
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="sm:col-span-2">
+              <input
+                type="text"
+                id="order-party-search-input"
+                list="parties-datalist"
+                oninput="handleOrderPartyInputChange()"
+                placeholder="Type or select Buyer Party name..."
+                required
+                class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-zinc-950"
+              />
+              <datalist id="parties-datalist"></datalist>
+              <input type="hidden" id="order-party-id-hidden" />
+            </div>
+            <div>
+              <input type="text" id="order-po-ref-input" placeholder="Buyer PO / Ref #" class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs sm:text-sm font-mono-code" />
+            </div>
+          </div>
+
+          <!-- One-Click Party Quick Chips -->
+          <div id="order-party-quick-chips" class="flex flex-wrap gap-1.5 pt-0.5"></div>
+
+          <!-- Credit Limit Guardrail Banner -->
+          <div id="order-party-credit-warning"></div>
+        </div>
+
+        <!-- Intelligent Item Recommendation Engine (Customer History + City Hub Trends) -->
+        <div id="smart-item-recommendations-box" class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 space-y-2"></div>
+
+        <!-- Textile Line Items Table -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-zinc-800">Fabric / Yarn Line Items *</label>
+            <button type="button" onclick="addOrderLineItemRow()" class="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-[11px] font-semibold">
+              + Add Quality Line
+            </button>
+          </div>
+          <div class="overflow-x-auto border border-zinc-200 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold text-zinc-500 uppercase">
+                  <th class="py-2 px-2.5">Quality / Item</th>
+                  <th class="py-2 px-2">Shade / Lot</th>
+                  <th class="py-2 px-2 w-24">Qty</th>
+                  <th class="py-2 px-2 w-20">Unit</th>
+                  <th class="py-2 px-2 w-24">Rate (₹)</th>
+                  <th class="py-2 px-2 text-right w-24">Amount</th>
+                  <th class="py-2 px-2 w-8"></th>
+                </tr>
+              </thead>
+              <tbody id="order-line-items-tbody" class="divide-y divide-zinc-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Logistics, Payment Terms & Live Totals -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div>
+            <label class="text-[11px] font-semibold text-zinc-600 block mb-1">Preferred Transporter</label>
+            <select id="order-transport-input" class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-medium"></select>
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-zinc-600 block mb-1">Payment Terms</label>
+            <select id="order-payment-terms-input" class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs font-medium">
+              <option value="Net 30 Days">Net 30 Days</option>
+              <option value="Net 45 Days">Net 45 Days</option>
+              <option value="50% Advance, 50% Against LR">50% Advance, 50% Against LR</option>
+              <option value="100% Advance">100% Advance</option>
+              <option value="Against Delivery (COD)">Against Delivery (COD)</option>
+            </select>
+          </div>
+          <div class="p-3 rounded-xl bg-zinc-950 text-white flex flex-col justify-center">
+            <div class="flex items-center justify-between text-[11px] text-zinc-400">
+              <span>Total Qty: <strong id="modal-total-qty" class="text-white">0</strong></span>
+              <span>GST (5%): <strong id="modal-gst-amt" class="text-white">₹0</strong></span>
+            </div>
+            <div class="flex items-center justify-between mt-1 pt-1 border-t border-zinc-800">
+              <span class="text-xs font-semibold text-zinc-300">Grand Total</span>
+              <span id="modal-grand-total" class="text-sm font-extrabold font-mono-code text-emerald-400">₹0</span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="text-[11px] font-semibold text-zinc-600 block mb-1">Weaving / Packing Instructions</label>
+          <input type="text" id="order-notes-input" placeholder="e.g., Fold in 20m thaans, double poly-packing, stamp selvedge..." class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white text-xs" />
+        </div>
+
+        <!-- Modal Footer Buttons -->
+        <div class="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-zinc-200">
+          <button type="button" onclick="closeNewOrderModal()" class="px-4 py-2 rounded-xl border border-zinc-200 hover:bg-zinc-50 text-xs font-semibold text-zinc-700">
+            Cancel
+          </button>
+          <button type="button" id="save-draft-btn" onclick="submitNewOrder('Draft')" class="px-4 py-2 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold">
+            Save as Draft
+          </button>
+          <button type="submit" id="submit-order-primary-btn" class="px-5 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-semibold shadow-sm">
+            Confirm &amp; Book Sales Order
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- New CRM Ticket Modal (Agent & Client Portal) -->
+  <div id="new-ticket-modal" class="hidden fixed inset-0 z-50 bg-zinc-950/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeNewTicketModal()">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden">
+      <div class="px-5 py-4 bg-zinc-950 text-white flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold">Raise CRM Document / Service Request</h3>
+          <p class="text-[11px] text-zinc-400">Request Ledger Statement, LR Copy, GST Invoice, or Shade Card</p>
+        </div>
+        <button onclick="closeNewTicketModal()" class="w-7 h-7 rounded-lg bg-zinc-800 text-zinc-300 flex items-center justify-center">&times;</button>
+      </div>
+      <form onsubmit="event.preventDefault(); submitNewTicket();" class="p-5 space-y-3.5 text-xs">
+        <div id="ticket-party-selector-wrap"></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="font-semibold text-zinc-700 block mb-1">Request Category *</label>
+            <select id="ticket-category-input" required class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white font-medium">
+              <option value="Ledger Statement / SOA">Ledger Statement / SOA</option>
+              <option value="LR / Bilty Copy">LR / Bilty Copy</option>
+              <option value="GST Tax Invoice Copy">GST Tax Invoice Copy</option>
+              <option value="Bale Packing List">Bale Packing List</option>
+              <option value="Lab-Dip / Shade Card">Lab-Dip / Shade Card</option>
+              <option value="Rate / Dispatch Query">Rate / Dispatch Query</option>
+            </select>
+          </div>
+          <div>
+            <label class="font-semibold text-zinc-700 block mb-1">Related Sales Order (Optional)</label>
+            <select id="ticket-order-ref-input" class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white font-mono-code"></select>
+          </div>
+        </div>
+        <div>
+          <label class="font-semibold text-zinc-700 block mb-1">Subject *</label>
+          <input type="text" id="ticket-subject-input" required placeholder="e.g., Need signed LR copy & GST bill for dispatch" class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white" />
+        </div>
+        <div>
+          <label class="font-semibold text-zinc-700 block mb-1">Details / Period</label>
+          <textarea id="ticket-desc-input" rows="3" placeholder="Mention financial period, email/WhatsApp preference, or bale details..." class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white"></textarea>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeNewTicketModal()" class="px-4 py-2 rounded-xl border border-zinc-200 font-semibold text-zinc-700">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-zinc-950 text-white font-semibold">Submit Ticket</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="shortcuts-modal" class="hidden fixed inset-0 z-50 bg-zinc-950/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) toggleShortcutHelpModal(false)">
+    <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-zinc-200 p-5 space-y-4">
+      <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+        <h3 class="text-sm font-bold text-zinc-950">Keyboard Shortcuts</h3>
+        <button onclick="toggleShortcutHelpModal(false)" class="text-zinc-400 hover:text-zinc-800 text-lg">&times;</button>
+      </div>
+      <div class="space-y-2 text-xs">
+        <div class="flex justify-between py-1"><span>New Sales Order Modal</span><kbd class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code font-semibold">N</kbd></div>
+        <div class="flex justify-between py-1"><span>Focus Gemini Quick Entry</span><kbd class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code font-semibold">Q</kbd></div>
+        <div class="flex justify-between py-1"><span>Focus Search Filter</span><kbd class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code font-semibold">/</kbd></div>
+        <div class="flex justify-between py-1"><span>Sales Orders Tab</span><kbd class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code font-semibold">1</kbd></div>
+        <div class="flex justify-between py-1"><span>Item Waiting Queue Tab</span><kbd class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code font-semibold">2</kbd></div>
+        <div class="flex justify-between py-1"><span>Master Data Hub Tab</span><kbd class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code font-semibold">3</kbd></div>
+        <div class="flex justify-between py-1"><span>CRM Tickets Tab</span><kbd class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code font-semibold">4</kbd></div>
+        <div class="flex justify-between py-1"><span>Close Modal / Drawer</span><kbd class="px-2 py-0.5 bg-zinc-100 border border-zinc-200 rounded font-mono-code font-semibold">Esc</kbd></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset Demo Confirmation Modal -->
+  <div id="reset-confirm-modal" class="hidden fixed inset-0 z-50 bg-zinc-950/50 backdrop-blur-xs flex items-center justify-center p-4" onclick="if(event.target===this) closeConfirmResetModal()">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-zinc-200 p-5 space-y-4">
+      <h3 class="text-sm font-bold text-zinc-950">Reset THAKUR HANDLOOM Demo Data?</h3>
+      <p class="text-xs text-zinc-600 leading-relaxed">This will restore default textile masters, sample Sales Orders, Agents, and CRM tickets to their initial state.</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeConfirmResetModal()" class="px-3.5 py-1.5 rounded-xl border border-zinc-200 text-xs font-semibold text-zinc-700">Cancel</button>
+        <button onclick="executeResetDemoData()" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold">Reset Everything</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Printable A4/A5 Slip Container -->
+  <div id="print-slip-area" class="hidden"></div>
+
+  <script>
+    // =========================================================================
+    // 1. DEFAULT TEXTILE MASTERS & SEED DATA
+    // =========================================================================
+    const STORAGE_KEY = 'thakur_handloom_erp_v4_2';
+
+    const PRODUCTION_STAGES = [
+      'Yarn Issued',
+      'On Loom / Weaving',
+      'Dyeing / Bleaching',
+      'Folding & Packing',
+      'Ready for LR'
+    ];
+
+    const DEFAULT_AGENTS = [
+      {
+        id: 'agt-1',
+        name: 'Rajeshwari Textiles Agency (Vikram Mehta)',
+        code: 'AGT-MUM',
+        territory: 'Maharashtra & Gujarat',
+        commissionPct: 2.5,
+        email: 'vikram.agent@gmail.com',
+        phone: '+91 98201 44210'
+      },
+      {
+        id: 'agt-2',
+        name: 'Kaveri Yarn & Looms (Suresh Nair)',
+        code: 'AGT-STH',
+        territory: 'South India & NCR',
+        commissionPct: 2.0,
+        email: 'suresh.agent@gmail.com',
+        phone: '+91 98450 77129'
+      }
+    ];
+
+    const DEFAULT_PARTIES = [
+      {
+        id: 'pty-1',
+        name: 'Raymond Lifestyle Ltd',
+        code: 'RYMD',
+        city: 'Mumbai',
+        gstin: '27AAACR5055K1Z2',
+        email: 'procurement.raymond@gmail.com',
+        phone: '+91 98190 11223',
+        agentId: 'agt-1',
+        creditLimit: 1500000
+      },
+      {
+        id: 'pty-2',
+        name: 'Arvind Mills Retail Div',
+        code: 'ARVD',
+        city: 'Ahmedabad',
+        gstin: '24AAACA3842D1Z8',
+        email: 'sourcing.arvind@gmail.com',
+        phone: '+91 98250 33445',
+        agentId: 'agt-1',
+        creditLimit: 1200000
+      },
+      {
+        id: 'pty-3',
+        name: 'Fabindia Handloom Craft',
+        code: 'FAB',
+        city: 'New Delhi',
+        gstin: '07AAACF0942L1Z1',
+        email: 'handloom.fabindia@gmail.com',
+        phone: '+91 98111 66778',
+        agentId: 'agt-2',
+        creditLimit: 1000000
+      },
+      {
+        id: 'pty-4',
+        name: 'Manyavar Vedant Fashions',
+        code: 'MNYV',
+        city: 'Kolkata',
+        gstin: '19AABCV7112M1Z6',
+        email: 'fabric.manyavar@gmail.com',
+        phone: '+91 98300 99881',
+        agentId: 'agt-2',
+        creditLimit: 1400000
+      }
+    ];
+
+    const DEFAULT_UNITS = [
+      { id: 'u-1', name: 'Meters', symbol: 'Mtr' },
+      { id: 'u-2', name: 'Kilograms', symbol: 'Kg' },
+      { id: 'u-3', name: 'Thaans / Rolls', symbol: 'Thaan' },
+      { id: 'u-4', name: 'Pieces', symbol: 'Pcs' }
+    ];
+
+    const DEFAULT_ITEM_GROUPS = [
+      { id: 'grp-1', name: 'Cotton Handloom Fabrics' },
+      { id: 'grp-2', name: 'Silk & Tussar Weaves' },
+      { id: 'grp-3', name: 'Linen & Slub Blends' }
+    ];
+
+    const DEFAULT_ITEM_SUBGROUPS = [
+      { id: 'sub-1', groupId: 'grp-1', name: 'Fine Cambric & Poplin' },
+      { id: 'sub-2', groupId: 'grp-1', name: 'Mulmul & Muslin' },
+      { id: 'sub-3', groupId: 'grp-2', name: 'Bhagalpuri Tussar Silk' },
+      { id: 'sub-4', groupId: 'grp-3', name: 'Linen Slub Shirting' }
+    ];
+
+    const DEFAULT_ITEMS = [
+      { id: 'itm-1', sku: 'POP-60S', name: '60s Cambric Cotton Poplin', groupId: 'grp-1', subGroupId: 'sub-1', unit: 'Mtr', baseRate: 145, gsm: '115 GSM' },
+      { id: 'itm-2', sku: 'MUL-80S', name: '80s Handspun Fine Mulmul', groupId: 'grp-1', subGroupId: 'sub-2', unit: 'Mtr', baseRate: 120, gsm: '85 GSM' },
+      { id: 'itm-3', sku: 'TUS-RAW', name: 'Bhagalpuri Raw Tussar Silk', groupId: 'grp-2', subGroupId: 'sub-3', unit: 'Mtr', baseRate: 480, gsm: '160 GSM' },
+      { id: 'itm-4', sku: 'SLUB-LN', name: 'Pure Linen Slub Shirting', groupId: 'grp-3', subGroupId: 'sub-4', unit: 'Mtr', baseRate: 265, gsm: '145 GSM' },
+      { id: 'itm-5', sku: 'IKAT-CT', name: 'Handloom Double Ikat Cotton', groupId: 'grp-1', subGroupId: 'sub-1', unit: 'Mtr', baseRate: 210, gsm: '135 GSM' }
+    ];
+
+    const DEFAULT_TRANSPORTS = [
+      { id: 'trn-1', name: 'VRL Logistics Ltd', contact: '1800-599-7800', hub: 'Pan-India Surface' },
+      { id: 'trn-2', name: 'TCI Freight Express', contact: '1800-180-0977', hub: 'West & North Textile Corridor' },
+      { id: 'trn-3', name: 'Safeexpress Textile Cargo', contact: '1800-113-113', hub: 'Express Mill Delivery' },
+      { id: 'trn-4', name: 'Gati KWE Surface', contact: '1860-123-4284', hub: 'East & South Hub' }
+    ];
+
+    const DEFAULT_ORDERS = [
+      {
+        id: 'ord-1001',
+        globalSerial: 'SO-1001',
+        partySerial: 'RYMD-01',
+        partyId: 'pty-1',
+        poRef: 'RYM/26/8841',
+        date: '2026-11-20',
+        priority: 'Urgent',
+        status: 'Closed',
+        productionStage: 'Ready for LR',
+        transport: 'VRL Logistics Ltd',
+        lrNumber: 'VRL-9928410',
+        invoiceNumber: 'TH/26-27/0412',
+        challanNumber: 'DC-0412',
+        baleCount: 18,
+        toleranceClosed: false,
+        paymentTerms: 'Net 30 Days',
+        notes: '20m folded thaans, moisture-proof wrapping.',
+        placedByRole: 'admin',
+        placedByName: 'Operations Desk',
+        items: [
+          { itemId: 'itm-1', itemName: '60s Cambric Cotton Poplin', shade: 'Navy Blue #14', orderedQty: 1500, dispatchedQty: 1500, unit: 'Mtr', rate: 145 },
+          { itemId: 'itm-4', itemName: 'Pure Linen Slub Shirting', shade: 'Ivory Oat', orderedQty: 600, dispatchedQty: 600, unit: 'Mtr', rate: 265 }
+        ],
+        timeline: [
+          { label: 'Sales Order Created & Confirmed', timestamp: '20 Nov 2026, 10:15 AM', actor: 'Operations Desk' },
+          { label: 'Production Stage: On Loom / Weaving', timestamp: '21 Nov 2026, 02:30 PM', actor: 'Mill Floor' },
+          { label: '100% Lot Dispatched (18 Bales)', timestamp: '24 Nov 2026, 05:10 PM', actor: 'Dispatch Clerk' },
+          { label: 'GST Invoice TH/26-27/0412 & LR VRL-9928410 Submitted', timestamp: '25 Nov 2026, 11:20 AM', actor: 'Accounts Desk' },
+          { label: 'Sales Order Closed (Invoice + LR Verified)', timestamp: '25 Nov 2026, 11:20 AM', actor: 'System' }
+        ],
+        messages: [
+          { sender: 'Raymond Lifestyle Ltd', role: 'party', text: 'Please share LR scan once loaded at Bhagalpur/Manpur hub.', time: '24 Nov, 05:45 PM' },
+          { sender: 'THAKUR HANDLOOM', role: 'admin', text: 'Loaded via VRL (LR# VRL-9928410). GST Bill #0412 attached.', time: '25 Nov, 11:22 AM' }
+        ]
+      },
+      {
+        id: 'ord-1002',
+        globalSerial: 'SO-1002',
+        partySerial: 'ARVD-01',
+        partyId: 'pty-2',
+        poRef: 'ARV-IND-309',
+        date: '2026-11-24',
+        priority: 'Normal',
+        status: 'Ready to Close',
+        productionStage: 'Ready for LR',
+        transport: 'TCI Freight Express',
+        lrNumber: 'TCI-774120',
+        invoiceNumber: '',
+        challanNumber: 'DC-0419',
+        baleCount: 12,
+        toleranceClosed: false,
+        paymentTerms: 'Net 45 Days',
+        notes: 'Selvedge stamp required every 2 meters.',
+        placedByRole: 'agent',
+        placedByName: 'Vikram Mehta (AGT-MUM)',
+        items: [
+          { itemId: 'itm-2', itemName: '80s Handspun Fine Mulmul', shade: 'Bleached White', orderedQty: 1200, dispatchedQty: 1200, unit: 'Mtr', rate: 120 }
+        ],
+        timeline: [
+          { label: 'Draft Order Placed via Agent Portal', timestamp: '24 Nov 2026, 09:40 AM', actor: 'Vikram Mehta' },
+          { label: 'Order Accepted into Production', timestamp: '24 Nov 2026, 10:05 AM', actor: 'Operations Desk' },
+          { label: '100% Goods Dispatched (12 Bales) • LR TCI-774120 Assigned', timestamp: '27 Nov 2026, 04:15 PM', actor: 'Dispatch Desk' }
+        ],
+        messages: [
+          { sender: 'Vikram Mehta (Agent)', role: 'agent', text: 'Goods reached TCI godown. Please generate GST Invoice to close SO-1002.', time: '27 Nov, 04:30 PM' }
+        ]
+      },
+      {
+        id: 'ord-1003',
+        globalSerial: 'SO-1003',
+        partySerial: 'FAB-01',
+        partyId: 'pty-3',
+        poRef: 'FAB/HL/2026/118',
+        date: '2026-11-26',
+        priority: 'VIP Dispatch',
+        status: 'Partially Shipped',
+        productionStage: 'Folding & Packing',
+        transport: 'Safeexpress Textile Cargo',
+        lrNumber: '',
+        invoiceNumber: '',
+        challanNumber: 'DC-0422',
+        baleCount: 9,
+        toleranceClosed: false,
+        paymentTerms: '50% Advance, 50% Against LR',
+        notes: 'Natural azo-free dyes only. Dispatch Lot-1 immediately.',
+        placedByRole: 'admin',
+        placedByName: 'Operations Desk',
+        items: [
+          { itemId: 'itm-3', itemName: 'Bhagalpuri Raw Tussar Silk', shade: 'Natural Honey', orderedQty: 500, dispatchedQty: 320, unit: 'Mtr', rate: 480 },
+          { itemId: 'itm-5', itemName: 'Handloom Double Ikat Cotton', shade: 'Indigo Rust', orderedQty: 800, dispatchedQty: 400, unit: 'Mtr', rate: 210 }
+        ],
+        timeline: [
+          { label: 'Sales Order Confirmed', timestamp: '26 Nov 2026, 11:00 AM', actor: 'Operations Desk' },
+          { label: 'Partial Dispatch Lot-1 (720 Mtrs / 9 Bales)', timestamp: '28 Nov 2026, 03:45 PM', actor: 'Dispatch Desk' },
+          { label: 'Production Stage: Folding & Packing', timestamp: '29 Nov 2026, 09:30 AM', actor: 'Mill Floor' }
+        ],
+        messages: []
+      },
+      {
+        id: 'ord-1004',
+        globalSerial: 'SO-1004',
+        partySerial: 'RYMD-02',
+        partyId: 'pty-1',
+        poRef: 'RYM/26/9012',
+        date: '2026-11-28',
+        priority: 'Normal',
+        status: 'Open',
+        productionStage: 'On Loom / Weaving',
+        transport: 'VRL Logistics Ltd',
+        lrNumber: '',
+        invoiceNumber: '',
+        challanNumber: '',
+        baleCount: 0,
+        toleranceClosed: false,
+        paymentTerms: 'Net 30 Days',
+        notes: 'Repeat winter shirting assortment.',
+        placedByRole: 'party',
+        placedByName: 'Raymond Lifestyle Ltd',
+        items: [
+          { itemId: 'itm-1', itemName: '60s Cambric Cotton Poplin', shade: 'Charcoal Grey', orderedQty: 1000, dispatchedQty: 0, unit: 'Mtr', rate: 145 }
+        ],
+        timeline: [
+          { label: 'Draft Placed via Client Portal', timestamp: '28 Nov 2026, 01:20 PM', actor: 'Raymond Lifestyle Ltd' },
+          { label: 'Accepted & Released to Looms', timestamp: '28 Nov 2026, 02:10 PM', actor: 'Operations Desk' }
+        ],
+        messages: []
+      },
+      {
+        id: 'ord-1005',
+        globalSerial: 'SO-1005',
+        partySerial: 'MNYV-01',
+        partyId: 'pty-4',
+        poRef: 'MNY-FEST-77',
+        date: '2026-11-29',
+        priority: 'Urgent',
+        status: 'Draft',
+        productionStage: 'Yarn Issued',
+        transport: 'Gati KWE Surface',
+        lrNumber: '',
+        invoiceNumber: '',
+        challanNumber: '',
+        baleCount: 0,
+        toleranceClosed: false,
+        paymentTerms: 'Net 30 Days',
+        notes: 'Booked by South & East Sales Rep — awaiting Operations acceptance.',
+        placedByRole: 'agent',
+        placedByName: 'Suresh Nair (AGT-STH)',
+        items: [
+          { itemId: 'itm-3', itemName: 'Bhagalpuri Raw Tussar Silk', shade: 'Royal Gold', orderedQty: 450, dispatchedQty: 0, unit: 'Mtr', rate: 480 }
+        ],
+        timeline: [
+          { label: 'Draft Order Submitted via Agent Portal', timestamp: '29 Nov 2026, 10:45 AM', actor: 'Suresh Nair' }
+        ],
+        messages: [
+          { sender: 'Suresh Nair (Agent)', role: 'agent', text: 'Party needs delivery before 12th Dec. Please accept draft.', time: '29 Nov, 10:46 AM' }
+        ]
+      }
+    ];
+
+    const DEFAULT_TICKETS = [
+      {
+        id: 'tkt-101',
+        ticketNo: 'CRM-101',
+        partyId: 'pty-1',
+        orderRef: 'SO-1001',
+        category: 'Ledger Statement / SOA',
+        subject: 'Q3 FY26-27 Signed Ledger Statement Required',
+        description: 'Please share reconciled account ledger from Oct 1 to Nov 28 for internal audit.',
+        status: 'Open',
+        raisedByRole: 'party',
+        raisedByName: 'Raymond Lifestyle Ltd',
+        createdAt: '28 Nov 2026, 04:10 PM',
+        replies: [
+          { sender: 'Raymond Lifestyle Ltd', role: 'party', text: 'Kindly upload or confirm once emailed to accounts.', time: '28 Nov, 04:10 PM' }
+        ]
+      },
+      {
+        id: 'tkt-102',
+        ticketNo: 'CRM-102',
+        partyId: 'pty-2',
+        orderRef: 'SO-1002',
+        category: 'GST Tax Invoice Copy',
+        subject: 'Urgent GST E-Invoice for TCI LR# TCI-774120',
+        description: 'Material is in transit; transporter asking for e-way bill & GST invoice PDF.',
+        status: 'In Progress',
+        raisedByRole: 'agent',
+        raisedByName: 'Vikram Mehta (AGT-MUM)',
+        createdAt: '29 Nov 2026, 09:20 AM',
+        replies: [
+          { sender: 'Operations Desk', role: 'admin', text: 'E-Invoice IRN generated; uploading PDF within 15 mins.', time: '29 Nov, 09:45 AM' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE & PERSISTENCE
+    // =========================================================================
+    let appState = {
+      role: 'admin', // 'admin' | 'agent' | 'party'
+      adminTab: 'orders', // 'orders' | 'waiting' | 'masters' | 'tickets'
+      masterSubTab: 'parties', // 'parties' | 'agents' | 'items' | 'transports' | 'units' | 'groups'
+      orderViewMode: 'table', // 'table' | 'cards'
+      searchQuery: '',
+      statusFilter: 'ALL',
+      partyFilter: 'ALL',
+      authenticatedPartyId: null,
+      authenticatedAgentId: null,
+      selectedOrderId: null,
+      selectedTicketId: null,
+      parties: [],
+      agents: [],
+      units: [],
+      itemGroups: [],
+      itemSubGroups: [],
+      items: [],
+      transports: [],
+      orders: [],
+      tickets: []
+    };
+
+    function cloneDefault(val) {
+      return JSON.parse(JSON.stringify(val));
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          appState = {
+            ...appState,
+            ...parsed,
+            parties: Array.isArray(parsed.parties) && parsed.parties.length ? parsed.parties : cloneDefault(DEFAULT_PARTIES),
+            agents: Array.isArray(parsed.agents) && parsed.agents.length ? parsed.agents : cloneDefault(DEFAULT_AGENTS),
+            units: Array.isArray(parsed.units) && parsed.units.length ? parsed.units : cloneDefault(DEFAULT_UNITS),
+            itemGroups: Array.isArray(parsed.itemGroups) && parsed.itemGroups.length ? parsed.itemGroups : cloneDefault(DEFAULT_ITEM_GROUPS),
+            itemSubGroups: Array.isArray(parsed.itemSubGroups) && parsed.itemSubGroups.length ? parsed.itemSubGroups : cloneDefault(DEFAULT_ITEM_SUBGROUPS),
+            items: Array.isArray(parsed.items) && parsed.items.length ? parsed.items : cloneDefault(DEFAULT_ITEMS),
+            transports: Array.isArray(parsed.transports) && parsed.transports.length ? parsed.transports : cloneDefault(DEFAULT_TRANSPORTS),
+            orders: Array.isArray(parsed.orders) && parsed.orders.length ? parsed.orders : cloneDefault(DEFAULT_ORDERS),
+            tickets: Array.isArray(parsed.tickets) ? parsed.tickets : cloneDefault(DEFAULT_TICKETS)
+          };
+        } else {
+          appState.parties = cloneDefault(DEFAULT_PARTIES);
+          appState.agents = cloneDefault(DEFAULT_AGENTS);
+          appState.units = cloneDefault(DEFAULT_UNITS);
+          appState.itemGroups = cloneDefault(DEFAULT_ITEM_GROUPS);
+          appState.itemSubGroups = cloneDefault(DEFAULT_ITEM_SUBGROUPS);
+          appState.items = cloneDefault(DEFAULT_ITEMS);
+          appState.transports = cloneDefault(DEFAULT_TRANSPORTS);
+          appState.orders = cloneDefault(DEFAULT_ORDERS);
+          appState.tickets = cloneDefault(DEFAULT_TICKETS);
+          saveState();
+        }
+      } catch (err) {
+        appState.parties = cloneDefault(DEFAULT_PARTIES);
+        appState.agents = cloneDefault(DEFAULT_AGENTS);
+        appState.units = cloneDefault(DEFAULT_UNITS);
+        appState.itemGroups = cloneDefault(DEFAULT_ITEM_GROUPS);
+        appState.itemSubGroups = cloneDefault(DEFAULT_ITEM_SUBGROUPS);
+        appState.items = cloneDefault(DEFAULT_ITEMS);
+        appState.transports = cloneDefault(DEFAULT_TRANSPORTS);
+        appState.orders = cloneDefault(DEFAULT_ORDERS);
+        appState.tickets = cloneDefault(DEFAULT_TICKETS);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        // Ignore quota errors in restricted sandboxes
+      }
+    }
+
+    // =========================================================================
+    // 3. DUAL SERIAL GENERATORS & TEXTILE CALCULATORS
+    // =========================================================================
+    function getNextGlobalSerial() {
+      let maxNum = 1000;
+      appState.orders.forEach(o => {
+        const match = String(o.globalSerial || '').match(/(\d+)/);
+        if (match) {
+          const n = parseInt(match[1], 10);
+          if (n > maxNum) maxNum = n;
+        }
+      });
+      return `SO-${maxNum + 1}`;
+    }
+
+    function getNextPartySerial(partyId) {
+      const party = appState.parties.find(p => p.id === partyId);
+      const code = (party && party.code ? party.code : 'GEN').toUpperCase();
+      const count = appState.orders.filter(o => o.partyId === partyId).length + 1;
+      return `${code}-${String(count).padStart(2, '0')}`;
+    }
+
+    function getOrderMetrics(order) {
+      let orderedQty = 0;
+      let dispatchedQty = 0;
+      let subtotal = 0;
+      (order.items || []).forEach(line => {
+        const oq = Number(line.orderedQty) || 0;
+        const dq = Number(line.dispatchedQty) || 0;
+        const rt = Number(line.rate) || 0;
+        orderedQty += oq;
+        dispatchedQty += dq;
+        subtotal += oq * rt;
+      });
+      const pendingQty = Math.max(0, orderedQty - dispatchedQty);
+      const rawPct = orderedQty > 0 ? Math.round((dispatchedQty / orderedQty) * 100) : 0;
+      const pct = order.toleranceClosed ? 100 : Math.min(100, rawPct);
+      const gst = Math.round(subtotal * 0.05);
+      const grandTotal = subtotal + gst;
+      return { orderedQty, dispatchedQty, pendingQty, pct, rawPct, subtotal, gst, grandTotal };
+    }
+
+    /**
+     * Rule: A Sales Order is Closed ONLY when BOTH GST Invoice AND LR Number are submitted
+     * (and order is not in Draft).
+     */
+    function recomputeOrderLifecycleStatus(order) {
+      if (order.status === 'Draft') return 'Draft';
+      const metrics = getOrderMetrics(order);
+      const hasInvoice = Boolean((order.invoiceNumber || '').trim());
+      const hasLR = Boolean((order.lrNumber || '').trim());
+
+      if (hasInvoice && hasLR) {
+        return 'Closed';
+      }
+      if (metrics.pct >= 100 || order.toleranceClosed) {
+        return 'Ready to Close';
+      }
+      if (metrics.dispatchedQty > 0) {
+        return 'Partially Shipped';
+      }
+      return 'Open';
+    }
+
+    function formatINR(num) {
+      return '₹' + Number(num || 0).toLocaleString('en-IN');
+    }
+
+    function formatCurrentTimestamp() {
+      const now = new Date();
+      return now.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) +
+        ', ' +
+        now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function recordOrderStep(order, label, actor = 'Operations Desk') {
+      if (!Array.isArray(order.timeline)) order.timeline = [];
+      order.timeline.push({
+        label,
+        timestamp: formatCurrentTimestamp(),
+        actor
+      });
+    }
+
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const colors = {
+        success: 'bg-zinc-950 text-white border-zinc-800',
+        info: 'bg-indigo-600 text-white border-indigo-500',
+        warn: 'bg-amber-500 text-zinc-950 border-amber-400',
+        error: 'bg-rose-600 text-white border-rose-500'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-xl text-xs font-semibold flex items-center justify-between gap-3 transition-all ${colors[type] || colors.success}`;
+      el.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="opacity-70 hover:opacity-100 font-bold">&times;</button>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        if (el.parentElement) el.remove();
+      }, 3600);
+    }
+
+    // =========================================================================
+    // 4. CIRCULAR PROGRESS RING & STATUS BADGES (ONLY RINGS, NO LINEAR BARS)
+    // =========================================================================
+    function renderCircularProgress(pct, size = 38, stroke = 3.5) {
+      const safePct = Math.max(0, Math.min(100, Number(pct) || 0));
+      const radius = (size - stroke) / 2;
+      const circumference = 2 * Math.PI * radius;
+      const offset = circumference - (safePct / 100) * circumference;
+      let strokeColor = '#18181b'; // zinc-900
+      if (safePct === 100) strokeColor = '#10b981'; // emerald-500
+      else if (safePct > 0) strokeColor = '#4f46e5'; // indigo-600
+
+      return `
+        <div class="relative inline-flex items-center justify-center shrink-0" style="width:${size}px;height:${size}px;">
+          <svg width="${size}" height="${size}" class="overflow-visible">
+            <circle cx="${size / 2}" cy="${size / 2}" r="${radius}" stroke="#e4e4e7" stroke-width="${stroke}" fill="transparent" />
+            <circle class="progress-ring" cx="${size / 2}" cy="${size / 2}" r="${radius}" stroke="${strokeColor}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}" fill="transparent" />
+          </svg>
+          <span class="absolute font-mono-code text-[9px] font-bold text-zinc-900">${safePct}%</span>
+        </div>
+      `;
+    }
+
+    function renderStatusBadge(status) {
+      const map = {
+        'Draft': 'bg-amber-50 text-amber-800 border-amber-200',
+        'Open': 'bg-sky-50 text-sky-800 border-sky-200',
+        'Partially Shipped': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+        'Ready to Close': 'bg-purple-50 text-purple-800 border-purple-200',
+        'Closed': 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      };
+      const dotMap = {
+        'Draft': 'bg-amber-500',
+        'Open': 'bg-sky-500',
+        'Partially Shipped': 'bg-indigo-500',
+        'Ready to Close': 'bg-purple-500',
+        'Closed': 'bg-emerald-500'
+      };
+      const cls = map[status] || 'bg-zinc-100 text-zinc-700 border-zinc-200';
+      const dot = dotMap[status] || 'bg-zinc-500';
+      return `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${cls}">
+          <span class="w-1.5 h-1.5 rounded-full ${dot}"></span>
+          ${status}
+        </span>
+      `;
+    }
+
+    // =========================================================================
+    // 5. RIGHT-TO-LEFT ORDER STATUS MARQUEE
+    // =========================================================================
+    function renderOrderStatusMarquee() {
+      const bar = document.getElementById('order-status-marquee-bar');
+      if (!bar) return;
+
+      let visibleOrders = [];
+      if (appState.role === 'admin') {
+        visibleOrders = [...appState.orders];
+      } else if (appState.role === 'agent') {
+        if (!appState.authenticatedAgentId) {
+          bar.classList.add('hidden');
+          return;
+        }
+        const myPartyIds = appState.parties.filter(p => p.agentId === appState.authenticatedAgentId).map(p => p.id);
+        visibleOrders = appState.orders.filter(o => myPartyIds.includes(o.partyId));
+      } else if (appState.role === 'party') {
+        if (!appState.authenticatedPartyId) {
+          bar.classList.add('hidden');
+          return;
+        }
+        visibleOrders = appState.orders.filter(o => o.partyId === appState.authenticatedPartyId);
+      }
+
+      if (!visibleOrders.length) {
+        bar.classList.add('hidden');
+        return;
+      }
+      bar.classList.remove('hidden');
+
+      const statusSequence = {
+        'Draft': 1,
+        'Open': 2,
+        'Partially Shipped': 3,
+        'Ready to Close': 4,
+        'Closed': 5
+      };
+
+      const sorted = visibleOrders.sort((a, b) => (statusSequence[a.status] || 9) - (statusSequence[b.status] || 9));
+      const dotColors = {
+        'Draft': 'bg-amber-400',
+        'Open': 'bg-sky-400',
+        'Partially Shipped': 'bg-indigo-400',
+        'Ready to Close': 'bg-purple-400',
+        'Closed': 'bg-emerald-400'
+      };
+
+      const itemsHtml = sorted.map(o => {
+        const party = appState.parties.find(p => p.id === o.partyId);
+        const metrics = getOrderMetrics(o);
+        return `
+          <button onclick="openOrderDrawer('${o.id}')" class="inline-flex items-center gap-2 px-3 py-0.5 mx-2 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] transition-colors shrink-0">
+            <span class="w-1.5 h-1.5 rounded-full ${dotColors[o.status] || 'bg-zinc-400'}"></span>
+            <span class="font-semibold text-zinc-300 uppercase tracking-wider text-[10px]">${o.status}</span>
+            <span class="font-mono-code font-bold text-white">${o.globalSerial}</span>
+            <span class="text-zinc-400">(${o.partySerial})</span>
+            <span class="text-zinc-200 font-medium">${party ? party.name : 'Buyer'}</span>
+            <span class="font-mono-code text-emerald-400 font-bold">${metrics.pct}%</span>
+          </button>
+        `;
+      }).join('');
+
+      bar.innerHTML = `
+        <div class="px-3 bg-indigo-600 text-white text-[10px] font-extrabold uppercase tracking-wider h-full flex items-center shrink-0 z-10">
+          LIVE FLOW
+        </div>
+        <div class="overflow-hidden flex-1">
+          <div class="animate-order-marquee">
+            ${itemsHtml}
+            ${itemsHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. MAIN ROLE SWITCHING & NAVIGATION
+    // =========================================================================
+    function switchRole(role) {
+      appState.role = role;
+      saveState();
+      renderApp();
+    }
+
+    function setAdminTab(tab) {
+      appState.adminTab = tab;
+      saveState();
+      renderApp();
+    }
+
+    function setMasterSubTab(sub) {
+      appState.masterSubTab = sub;
+      saveState();
+      renderApp();
+    }
+
+    function setOrderViewMode(mode) {
+      appState.orderViewMode = mode;
+      saveState();
+      renderApp();
+    }
+
+    function renderApp() {
+      try {
+        // Update top role pill styles
+        ['admin', 'agent', 'party'].forEach(r => {
+          const btn = document.getElementById(`role-btn-${r}`);
+          if (!btn) return;
+          if (appState.role === r) {
+            btn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all bg-zinc-950 text-white shadow-sm';
+          } else {
+            btn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-semibold transition-all text-zinc-600 hover:text-zinc-950';
+          }
+        });
+
+        // Show/hide New Sales Order header button when portal is logged out
+        const newOrderBtn = document.getElementById('header-new-order-btn');
+        const quickDock = document.getElementById('quick-entry-dock');
+        const canBookOrder =
+          appState.role === 'admin' ||
+          (appState.role === 'agent' && Boolean(appState.authenticatedAgentId)) ||
+          (appState.role === 'party' && Boolean(appState.authenticatedPartyId));
+
+        if (newOrderBtn) newOrderBtn.classList.toggle('hidden', !canBookOrder);
+        if (quickDock) quickDock.classList.toggle('hidden', !canBookOrder);
+
+        renderOrderStatusMarquee();
+
+        const root = document.getElementById('app-root');
+        if (!root) return;
+
+        if (appState.role === 'admin') {
+          root.innerHTML = renderAdminDashboard();
+        } else if (appState.role === 'agent') {
+          root.innerHTML = renderAgentPortal();
+        } else {
+          root.innerHTML = renderPartyPortal();
+        }
+
+        if (appState.selectedOrderId) {
+          renderOrderDrawer();
+        }
+      } catch (err) {
+        const root = document.getElementById('app-root');
+        if (root) {
+          root.innerHTML = `
+            <div class="p-6 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800 space-y-2">
+              <div class="font-bold text-sm">UI Recovery Notice</div>
+              <p>${err.message}</p>
+              <button onclick="executeResetDemoData()" class="px-3 py-1.5 bg-zinc-950 text-white rounded-lg font-semibold">Restore Clean State</button>
+            </div>
+          `;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 7. OPERATIONS DASHBOARD (ADMIN)
+    // =========================================================================
+    function getFilteredAdminOrders() {
+      return appState.orders.filter(o => {
+        if (appState.statusFilter !== 'ALL' && o.status !== appState.statusFilter) return false;
+        if (appState.partyFilter !== 'ALL' && o.partyId !== appState.partyFilter) return false;
+        if (appState.searchQuery.trim()) {
+          const q = appState.searchQuery.toLowerCase();
+          const party = appState.parties.find(p => p.id === o.partyId);
+          const itemStr = (o.items || []).map(i => `${i.itemName} ${i.shade}`).join(' ').toLowerCase();
+          const hay = `${o.globalSerial} ${o.partySerial} ${o.poRef || ''} ${o.lrNumber || ''} ${o.invoiceNumber || ''} ${party ? party.name : ''} ${itemStr}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderAdminDashboard() {
+      const totalOrders = appState.orders.length;
+      const draftCount = appState.orders.filter(o => o.status === 'Draft').length;
+      const readyToCloseCount = appState.orders.filter(o => o.status === 'Ready to Close').length;
+      let totalOrderedQty = 0;
+      let totalDispatchedQty = 0;
+      let totalOrderValue = 0;
+
+      appState.orders.forEach(o => {
+        const m = getOrderMetrics(o);
+        totalOrderedQty += m.orderedQty;
+        totalDispatchedQty += m.dispatchedQty;
+        totalOrderValue += m.grandTotal;
+      });
+      const overallPct = totalOrderedQty > 0 ? Math.round((totalDispatchedQty / totalOrderedQty) * 100) : 0;
+      const openTicketsCount = appState.tickets.filter(t => t.status !== 'Resolved').length;
+
+      return `
+        <div class="space-y-5">
+          <!-- Top KPI Strip -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200/80 shadow-2xs flex items-center justify-between">
+              <div>
+                <span class="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Active Book Value</span>
+                <div class="text-lg sm:text-xl font-extrabold font-mono-code text-zinc-950 mt-0.5">${formatINR(totalOrderValue)}</div>
+                <span class="text-[11px] text-zinc-500">${totalOrders} Sales Orders</span>
+              </div>
+              <div class="w-10 h-10 rounded-xl bg-zinc-100 flex items-center justify-center text-zinc-800 font-bold text-sm">₹</div>
+            </div>
+
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200/80 shadow-2xs flex items-center justify-between">
+              <div>
+                <span class="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">Mill Fulfillment</span>
+                <div class="text-lg sm:text-xl font-extrabold font-mono-code text-indigo-600 mt-0.5">${totalDispatchedQty.toLocaleString()} / ${totalOrderedQty.toLocaleString()}</div>
+                <span class="text-[11px] text-zinc-500">Meters Dispatched</span>
+              </div>
+              ${renderCircularProgress(overallPct, 44, 4)}
+            </div>
+
+            <div onclick="appState.statusFilter='Draft'; setAdminTab('orders')" class="cursor-pointer bg-white hover:border-amber-300 p-4 rounded-2xl border border-zinc-200/80 shadow-2xs flex items-center justify-between transition-colors">
+              <div>
+                <span class="text-[11px] font-semibold text-amber-700 uppercase tracking-wider">Portal Drafts</span>
+                <div class="text-lg sm:text-xl font-extrabold font-mono-code text-zinc-950 mt-0.5">${draftCount} Pending</div>
+                <span class="text-[11px] text-zinc-500">Awaiting Acceptance</span>
+              </div>
+              <span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center font-bold text-xs">DRF</span>
+            </div>
+
+            <div onclick="appState.statusFilter='Ready to Close'; setAdminTab('orders')" class="cursor-pointer bg-white hover:border-purple-300 p-4 rounded-2xl border border-zinc-200/80 shadow-2xs flex items-center justify-between transition-colors">
+              <div>
+                <span class="text-[11px] font-semibold text-purple-700 uppercase tracking-wider">Ready to Close</span>
+                <div class="text-lg sm:text-xl font-extrabold font-mono-code text-zinc-950 mt-0.5">${readyToCloseCount} Orders</div>
+                <span class="text-[11px] text-zinc-500">Needs Invoice + LR#</span>
+              </div>
+              <span class="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 flex items-center justify-center font-bold text-xs">DOC</span>
+            </div>
+          </div>
+
+          <!-- Primary Workspace Tabs -->
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="setAdminTab('orders')" class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${appState.adminTab === 'orders' ? 'bg-zinc-950 text-white shadow-xs' : 'bg-white text-zinc-600 hover:bg-zinc-100 border border-zinc-200'}">
+                Sales Orders <span class="ml-1 opacity-70 font-mono-code">(${totalOrders})</span>
+              </button>
+              <button onclick="setAdminTab('waiting')" class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${appState.adminTab === 'waiting' ? 'bg-zinc-950 text-white shadow-xs' : 'bg-white text-zinc-600 hover:bg-zinc-100 border border-zinc-200'}">
+                Item Waiting Queue
+              </button>
+              <button onclick="setAdminTab('masters')" class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all ${appState.adminTab === 'masters' ? 'bg-zinc-950 text-white shadow-xs' : 'bg-white text-zinc-600 hover:bg-zinc-100 border border-zinc-200'}">
+                Master Data Hub
+              </button>
+              <button onclick="setAdminTab('tickets')" class="px-3.5 py-2 rounded-xl text-xs font-semibold transition-all inline-flex items-center gap-1.5 ${appState.adminTab === 'tickets' ? 'bg-zinc-950 text-white shadow-xs' : 'bg-white text-zinc-600 hover:bg-zinc-100 border border-zinc-200'}">
+                <span>CRM Tickets</span>
+                ${openTicketsCount > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-500 text-white">${openTicketsCount}</span>` : ''}
+              </button>
+            </div>
+
+            ${appState.adminTab === 'orders' ? `
+              <div class="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-zinc-200">
+                <button onclick="setOrderViewMode('table')" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${appState.orderViewMode === 'table' ? 'bg-zinc-900 text-white' : 'text-zinc-500 hover:text-zinc-900'}">Table</button>
+                <button onclick="setOrderViewMode('cards')" class="px-2.5 py-1 rounded-lg text-xs font-semibold ${appState.orderViewMode === 'cards' ? 'bg-zinc-900 text-white' : 'text-zinc-500 hover:text-zinc-900'}">Cards</button>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Active Tab Content -->
+          <div>
+            ${appState.adminTab === 'orders' ? renderAdminOrdersTab() : ''}
+            ${appState.adminTab === 'waiting' ? renderItemWaitingQueueTab() : ''}
+            ${appState.adminTab === 'masters' ? renderMastersHubTab() : ''}
+            ${appState.adminTab === 'tickets' ? renderAdminTicketsTab() : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAdminOrdersTab() {
+      const orders = getFilteredAdminOrders();
+      const statuses = ['ALL', 'Draft', 'Open', 'Partially Shipped', 'Ready to Close', 'Closed'];
+
+      return `
+        <div class="space-y-3.5">
+          <!-- Search & Filter Toolbar -->
+          <div class="bg-white p-3 rounded-2xl border border-zinc-200/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+            <div class="relative flex-1">
+              <input
+                id="admin-search-input"
+                type="text"
+                value="${appState.searchQuery}"
+                oninput="appState.searchQuery = this.value; renderApp(); document.getElementById('admin-search-input')?.focus();"
+                placeholder="Search SO#, Party Serial, Buyer, Quality, Shade, LR#, or Invoice# (Press /)..."
+                class="w-full pl-9 pr-3 py-2 rounded-xl border border-zinc-200 bg-zinc-50 focus:bg-white text-xs focus:outline-none focus:ring-2 focus:ring-zinc-950"
+              />
+              <svg class="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <select onchange="appState.partyFilter = this.value; renderApp();" class="px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-medium text-zinc-700">
+                <option value="ALL">All Buyer Parties</option>
+                ${appState.parties.map(p => `<option value="${p.id}" ${appState.partyFilter === p.id ? 'selected' : ''}>${p.name} (${p.code})</option>`).join('')}
+              </select>
+
+              <select onchange="appState.statusFilter = this.value; renderApp();" class="px-3 py-2 rounded-xl border border-zinc-200 bg-white text-xs font-medium text-zinc-700">
+                ${statuses.map(st => `<option value="${st}" ${appState.statusFilter === st ? 'selected' : ''}>${st === 'ALL' ? 'All Statuses' : st}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          ${orders.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-zinc-200 p-12 text-center space-y-2">
+              <p class="text-sm font-bold text-zinc-800">No Sales Orders match your filter</p>
+              <p class="text-xs text-zinc-500">Clear your search query or create a new Sales Order.</p>
+              <button onclick="appState.searchQuery=''; appState.statusFilter='ALL'; appState.partyFilter='ALL'; renderApp();" class="mt-2 px-3.5 py-1.5 rounded-xl bg-zinc-950 text-white text-xs font-semibold">Reset Filters</button>
+            </div>
+          ` : appState.orderViewMode === 'table' ? `
+            <div class="bg-white rounded-2xl border border-zinc-200/80 shadow-2xs overflow-hidden">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-zinc-50/90 border-b border-zinc-200 text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
+                      <th class="py-3 px-4">Dual Serials</th>
+                      <th class="py-3 px-3">Buyer Party &amp; Agent</th>
+                      <th class="py-3 px-3">Qualities &amp; Mill Stage</th>
+                      <th class="py-3 px-3">Docs (Inv / LR#)</th>
+                      <th class="py-3 px-3 text-right">Amount</th>
+                      <th class="py-3 px-3 text-center">Completion</th>
+                      <th class="py-3 px-4 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-zinc-100">
+                    ${orders.map(o => {
+                      const party = appState.parties.find(p => p.id === o.partyId);
+                      const agent = party ? appState.agents.find(a => a.id === party.agentId) : null;
+                      const m = getOrderMetrics(o);
+                      const firstItem = o.items[0] || {};
+                      return `
+                        <tr onclick="openOrderDrawer('${o.id}')" class="hover:bg-zinc-50/90 cursor-pointer transition-colors">
+                          <td class="py-3.5 px-4">
+                            <div class="flex items-center gap-1.5">
+                              <span class="font-mono-code font-bold text-zinc-950 bg-zinc-100 px-2 py-0.5 rounded-md border border-zinc-200">${o.globalSerial}</span>
+                              <span class="font-mono-code font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-200/70">${o.partySerial}</span>
+                            </div>
+                            <div class="text-[11px] text-zinc-400 mt-1">${o.date} ${o.poRef ? `• Ref: ${o.poRef}` : ''}</div>
+                          </td>
+                          <td class="py-3.5 px-3">
+                            <div class="font-bold text-zinc-900">${party ? party.name : 'Unknown Party'}</div>
+                            <div class="text-[11px] text-zinc-500 mt-0.5">
+                              ${party ? party.city : ''} ${agent ? `• Rep: <span class="text-zinc-700 font-medium">${agent.code}</span>` : ''}
+                            </div>
+                          </td>
+                          <td class="py-3.5 px-3">
+                            <div class="font-medium text-zinc-800">${firstItem.itemName || 'Textile Lot'} ${o.items.length > 1 ? `<span class="text-zinc-400 font-semibold">+${o.items.length - 1} more</span>` : ''}</div>
+                            <div class="flex items-center gap-1.5 mt-1">
+                              <span class="px-2 py-0.2 rounded bg-zinc-100 text-zinc-600 text-[10px] font-semibold">${o.productionStage || 'Yarn Issued'}</span>
+                              <span class="text-[11px] text-zinc-400">${m.dispatchedQty}/${m.orderedQty} Mtr</span>
+                            </div>
+                          </td>
+                          <td class="py-3.5 px-3 font-mono-code text-[11px]">
+                            <div class="${o.invoiceNumber ? 'text-emerald-700 font-semibold' : 'text-zinc-400'}">INV: ${o.invoiceNumber || 'Pending'}</div>
+                            <div class="${o.lrNumber ? 'text-emerald-700 font-semibold' : 'text-zinc-400'}">LR: ${o.lrNumber || 'Pending'}</div>
+                          </td>
+                          <td class="py-3.5 px-3 text-right font-mono-code font-bold text-zinc-900">
+                            ${formatINR(m.grandTotal)}
+                          </td>
+                          <td class="py-3.5 px-3 text-center">
+                            ${renderCircularProgress(m.pct, 38, 3.5)}
+                          </td>
+                          <td class="py-3.5 px-4 text-right">
+                            ${renderStatusBadge(o.status)}
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              ${orders.map(o => {
+                const party = appState.parties.find(p => p.id === o.partyId);
+                const m = getOrderMetrics(o);
+                return `
+                  <div onclick="openOrderDrawer('${o.id}')" class="bg-white p-4 rounded-2xl border border-zinc-200/80 hover:border-zinc-400 cursor-pointer shadow-2xs transition-all flex flex-col justify-between gap-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div>
+                        <div class="flex items-center gap-1.5">
+                          <span class="font-mono-code text-xs font-bold bg-zinc-950 text-white px-2 py-0.5 rounded-md">${o.globalSerial}</span>
+                          <span class="font-mono-code text-xs font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded-md border border-indigo-200">${o.partySerial}</span>
+                        </div>
+                        <h3 class="font-bold text-sm text-zinc-950 mt-2">${party ? party.name : 'Party'}</h3>
+                        <p class="text-[11px] text-zinc-500">${o.date} • ${o.productionStage || 'Yarn Issued'}</p>
+                      </div>
+                      ${renderCircularProgress(m.pct, 42, 4)}
+                    </div>
+                    <div class="text-xs text-zinc-600 space-y-1 border-t border-zinc-100 pt-2.5">
+                      ${o.items.map(l => `<div class="flex justify-between"><span>${l.itemName} (${l.shade})</span><span class="font-mono-code font-semibold">${l.dispatchedQty}/${l.orderedQty}</span></div>`).join('')}
+                    </div>
+                    <div class="flex items-center justify-between pt-2 border-t border-zinc-100">
+                      ${renderStatusBadge(o.status)}
+                      <span class="font-mono-code font-bold text-xs text-zinc-900">${formatINR(m.grandTotal)}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. ITEM-WISE WAITING QUEUE (WITH QUICK +100 & FULL DISPATCH STEPPERS)
+    // =========================================================================
+    function renderItemWaitingQueueTab() {
+      const queueRows = [];
+      appState.orders.forEach(o => {
+        if (o.status === 'Draft' || o.status === 'Closed') return;
+        const party = appState.parties.find(p => p.id === o.partyId);
+        (o.items || []).forEach((line, idx) => {
+          const bal = Math.max(0, (Number(line.orderedQty) || 0) - (Number(line.dispatchedQty) || 0));
+          if (bal > 0) {
+            queueRows.push({
+              orderId: o.id,
+              globalSerial: o.globalSerial,
+              partySerial: o.partySerial,
+              priority: o.priority,
+              productionStage: o.productionStage || 'Yarn Issued',
+              partyName: party ? party.name : 'Buyer',
+              lineIdx: idx,
+              itemName: line.itemName,
+              shade: line.shade,
+              orderedQty: line.orderedQty,
+              dispatchedQty: line.dispatchedQty,
+              balanceQty: bal,
+              unit: line.unit || 'Mtr'
+            });
+          }
+        });
+      });
+
+      return `
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3.5 rounded-2xl border border-zinc-200/80">
+            <div>
+              <h3 class="text-sm font-bold text-zinc-950">Pending Mill &amp; Loom Dispatch Queue</h3>
+              <p class="text-xs text-zinc-500">Confirmed open lots awaiting weaving/dispatch balance (Drafts are held until accepted).</p>
+            </div>
+            <span class="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold font-mono-code">
+              ${queueRows.length} Pending Lots
+            </span>
+          </div>
+
+          ${queueRows.length === 0 ? `
+            <div class="bg-white rounded-2xl border border-zinc-200 p-10 text-center text-xs text-zinc-500">
+              All confirmed Sales Order items have been 100% dispatched!
+            </div>
+          ` : `
+            <div class="bg-white rounded-2xl border border-zinc-200/80 overflow-hidden shadow-2xs">
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold text-zinc-500 uppercase">
+                      <th class="py-3 px-4">Order Serial</th>
+                      <th class="py-3 px-3">Buyer Party</th>
+                      <th class="py-3 px-3">Fabric Quality &amp; Shade</th>
+                      <th class="py-3 px-3">Mill Stage</th>
+                      <th class="py-3 px-3 text-right">Balance Qty</th>
+                      <th class="py-3 px-4 text-right">Quick Floor Dispatch</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-zinc-100">
+                    ${queueRows.map(r => `
+                      <tr class="hover:bg-zinc-50">
+                        <td class="py-3 px-4">
+                          <button onclick="openOrderDrawer('${r.orderId}')" class="font-mono-code font-bold text-zinc-950 hover:underline">${r.globalSerial}</button>
+                          <span class="ml-1 font-mono-code text-[11px] text-indigo-600">(${r.partySerial})</span>
+                        </td>
+                        <td class="py-3 px-3 font-semibold text-zinc-800">${r.partyName}</td>
+                        <td class="py-3 px-3">
+                          <div class="font-bold text-zinc-900">${r.itemName}</div>
+                          <div class="text-[11px] text-zinc-500">Shade: ${r.shade} • Dispatched: ${r.dispatchedQty}/${r.orderedQty} ${r.unit}</div>
+                        </td>
+                        <td class="py-3 px-3">
+                          <span class="px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 text-[11px] font-medium">${r.productionStage}</span>
+                        </td>
+                        <td class="py-3 px-3 text-right font-mono-code font-extrabold text-rose-600">
+                          ${r.balanceQty} ${r.unit}
+                        </td>
+                        <td class="py-3 px-4 text-right">
+                          <div class="inline-flex items-center gap-1.5">
+                            <button onclick="quickIncrementQueueDispatch('${r.orderId}', ${r.lineIdx}, 100)" class="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-900 font-mono-code font-bold text-[11px]">
+                              +100
+                            </button>
+                            <button onclick="dispatchQueueItemFull('${r.orderId}', ${r.lineIdx})" class="px-2.5 py-1 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-white font-semibold text-[11px]">
+                              Ship All
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function quickIncrementQueueDispatch(orderId, lineIdx, delta) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order || !order.items[lineIdx]) return;
+      const line = order.items[lineIdx];
+      const nextVal = Math.min(Number(line.orderedQty), (Number(line.dispatchedQty) || 0) + delta);
+      line.dispatchedQty = nextVal;
+      order.status = recomputeOrderLifecycleStatus(order);
+      recordOrderStep(order, `Floor Quick Dispatch: ${line.itemName} (${nextVal}/${line.orderedQty} ${line.unit})`, 'Dispatch Floor');
+      saveState();
+      showToast(`Updated ${line.itemName} to ${nextVal}/${line.orderedQty} ${line.unit}`);
+      renderApp();
+    }
+
+    function dispatchQueueItemFull(orderId, lineIdx) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order || !order.items[lineIdx]) return;
+      const line = order.items[lineIdx];
+      line.dispatchedQty = Number(line.orderedQty);
+      order.status = recomputeOrderLifecycleStatus(order);
+      recordOrderStep(order, `Completed Lot Dispatch: ${line.itemName} (${line.orderedQty} ${line.unit})`, 'Dispatch Floor');
+      saveState();
+      showToast(`100% Dispatched ${line.itemName} on ${order.globalSerial}`);
+      renderApp();
+    }
+
+    // =========================================================================
+    // 9. SALES AGENT PORTAL (ISOLATED PARTY ACCESS + COMMISSION + DRAFT ORDERS)
+    // =========================================================================
+    function handleAgentGmailLogin(emailInput) {
+      const email = (emailInput || '').trim().toLowerCase();
+      const agent = appState.agents.find(a => (a.email || '').toLowerCase() === email);
+      if (!agent) {
+        showToast('No Sales Agent registered with this Gmail address.', 'error');
+        return;
+      }
+      appState.authenticatedAgentId = agent.id;
+      saveState();
+      showToast(`Signed in as Sales Agent: ${agent.name}`);
+      renderApp();
+    }
+
+    function logoutAgentPortal() {
+      appState.authenticatedAgentId = null;
+      saveState();
+      renderApp();
+    }
+
+    function renderAgentPortal() {
+      if (!appState.authenticatedAgentId) {
+        return `
+          <div class="max-w-md mx-auto mt-8 bg-white rounded-2xl border border-zinc-200 shadow-lg p-6 space-y-5">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-extrabold text-sm">AG</div>
+              <div>
+                <h2 class="text-base font-bold text-zinc-950">Sales Agent Portal Sign-In</h2>
+                <p class="text-xs text-zinc-500">Access your assigned buyer parties, place draft orders &amp; track commissions</p>
+              </div>
+            </div>
+
+            <form onsubmit="event.preventDefault(); handleAgentGmailLogin(document.getElementById('agent-gmail-input').value);" class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold text-zinc-700 block mb-1">Registered Agent Gmail *</label>
+                <input type="email" id="agent-gmail-input" required placeholder="agent@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 text-xs focus:ring-2 focus:ring-indigo-600 focus:outline-none" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm">
+                Sign In with Agent Gmail
+              </button>
+            </form>
+
+            <div class="pt-3 border-t border-zinc-100 space-y-2">
+              <span class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block">One-Click Demo Agent Accounts</span>
+              <div class="flex flex-col gap-1.5">
+                ${appState.agents.map(a => `
+                  <button onclick="handleAgentGmailLogin('${a.email}')" class="p-2.5 rounded-xl border border-zinc-200 hover:border-indigo-400 hover:bg-indigo-50/40 text-left flex items-center justify-between transition-colors">
+                    <div>
+                      <div class="text-xs font-bold text-zinc-900">${a.name}</div>
+                      <div class="text-[11px] text-zinc-500">${a.territory} • ${a.email}</div>
+                    </div>
+                    <span class="font-mono-code text-[11px] font-bold text-indigo-600">${a.commissionPct}% Comm</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const agent = appState.agents.find(a => a.id === appState.authenticatedAgentId);
+      if (!agent) {
+        appState.authenticatedAgentId = null;
+        return renderAgentPortal();
+      }
+
+      const myParties = appState.parties.filter(p => p.agentId === agent.id);
+      const myPartyIds = myParties.map(p => p.id);
+      const agentOrders = appState.orders.filter(o => myPartyIds.includes(o.partyId));
+      const agentTickets = appState.tickets.filter(t => myPartyIds.includes(t.partyId));
+
+      let closedSales = 0;
+      let pipelineSales = 0;
+      agentOrders.forEach(o => {
+        const m = getOrderMetrics(o);
+        if (o.status === 'Closed') closedSales += m.subtotal;
+        else if (o.status !== 'Draft') pipelineSales += m.subtotal;
+      });
+      const earnedCommission = Math.round((closedSales * (agent.commissionPct || 2)) / 100);
+      const pipelineCommission = Math.round((pipelineSales * (agent.commissionPct || 2)) / 100);
+
+      return `
+        <div class="space-y-5">
+          <!-- Agent Identity Header -->
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-600 text-white font-mono-code text-[11px] font-bold">${agent.code}</span>
+                <h2 class="text-base font-extrabold text-zinc-950">${agent.name}</h2>
+              </div>
+              <p class="text-xs text-zinc-500 mt-0.5">Territory: ${agent.territory} • Assigned Buyers: ${myParties.length} Parties • Portal Orders start in <strong>Draft Mode</strong></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="openNewTicketModal()" class="px-3 py-1.5 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold text-zinc-800">
+                + Raise CRM Ticket
+              </button>
+              <button onclick="logoutAgentPortal()" class="px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold text-zinc-700">
+                Sign Out
+              </button>
+            </div>
+          </div>
+
+          <!-- Agent KPI & Commission Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200/80">
+              <span class="text-[11px] font-semibold text-zinc-500 uppercase">Assigned Parties</span>
+              <div class="text-xl font-extrabold font-mono-code text-zinc-950 mt-1">${myParties.length}</div>
+              <span class="text-[11px] text-zinc-500 truncate block">${myParties.map(p => p.code).join(', ') || 'None'}</span>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200/80">
+              <span class="text-[11px] font-semibold text-zinc-500 uppercase">Agent Orders</span>
+              <div class="text-xl font-extrabold font-mono-code text-zinc-950 mt-1">${agentOrders.length}</div>
+              <span class="text-[11px] text-amber-700">${agentOrders.filter(o => o.status === 'Draft').length} Drafts Awaiting Approval</span>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-emerald-200 bg-emerald-50/30">
+              <span class="text-[11px] font-semibold text-emerald-800 uppercase">Earned Commission (${agent.commissionPct}%)</span>
+              <div class="text-xl font-extrabold font-mono-code text-emerald-700 mt-1">${formatINR(earnedCommission)}</div>
+              <span class="text-[11px] text-emerald-700">On Closed Sales (${formatINR(closedSales)})</span>
+            </div>
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200/80">
+              <span class="text-[11px] font-semibold text-indigo-700 uppercase">Pipeline Commission</span>
+              <div class="text-xl font-extrabold font-mono-code text-indigo-600 mt-1">${formatINR(pipelineCommission)}</div>
+              <span class="text-[11px] text-zinc-500">In-Progress Orders</span>
+            </div>
+          </div>
+
+          <!-- Assigned Party Orders -->
+          <div class="space-y-2.5">
+            <h3 class="text-sm font-bold text-zinc-950">Sales Orders for Your Assigned Parties</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              ${agentOrders.map(o => {
+                const party = appState.parties.find(p => p.id === o.partyId);
+                const m = getOrderMetrics(o);
+                return `
+                  <div onclick="openOrderDrawer('${o.id}')" class="bg-white p-4 rounded-2xl border border-zinc-200/80 hover:border-indigo-400 cursor-pointer shadow-2xs space-y-3">
+                    <div class="flex items-start justify-between">
+                      <div>
+                        <div class="flex items-center gap-1.5">
+                          <span class="font-mono-code text-xs font-bold bg-zinc-950 text-white px-2 py-0.5 rounded">${o.globalSerial}</span>
+                          <span class="font-mono-code text-xs font-bold bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">${o.partySerial}</span>
+                        </div>
+                        <div class="font-bold text-sm text-zinc-950 mt-2">${party ? party.name : 'Party'}</div>
+                        <div class="text-[11px] text-zinc-500">${o.date} • Stage: ${o.productionStage || 'Yarn Issued'}</div>
+                      </div>
+                      ${renderCircularProgress(m.pct, 40, 3.5)}
+                    </div>
+                    <div class="flex items-center justify-between pt-2 border-t border-zinc-100">
+                      ${renderStatusBadge(o.status)}
+                      <span class="font-mono-code font-bold text-xs">${formatINR(m.grandTotal)}</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Agent CRM Tickets -->
+          <div class="space-y-2.5">
+            <h3 class="text-sm font-bold text-zinc-950">CRM Document &amp; Ledger Requests (${agentTickets.length})</h3>
+            ${renderPortalTicketsList(agentTickets)}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. CLIENT PORTAL (GMAIL LOGIN, DRAFT ORDER BOOKING, LIVE CHAT & CRM)
+    // =========================================================================
+    function handlePartyGmailLogin(emailInput) {
+      const email = (emailInput || '').trim().toLowerCase();
+      const party = appState.parties.find(p => (p.email || '').toLowerCase() === email);
+      if (!party) {
+        showToast('No Buyer Party registered with this Gmail address.', 'error');
+        return;
+      }
+      appState.authenticatedPartyId = party.id;
+      saveState();
+      showToast(`Welcome, ${party.name}`);
+      renderApp();
+    }
+
+    function logoutPartyPortal() {
+      appState.authenticatedPartyId = null;
+      saveState();
+      renderApp();
+    }
+
+    function renderPartyPortal() {
+      if (!appState.authenticatedPartyId) {
+        return `
+          <div class="max-w-md mx-auto mt-8 bg-white rounded-2xl border border-zinc-200 shadow-lg p-6 space-y-5">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-zinc-950 text-white flex items-center justify-center font-extrabold text-sm">CP</div>
+              <div>
+                <h2 class="text-base font-bold text-zinc-950">Buyer Client Portal Sign-In</h2>
+                <p class="text-xs text-zinc-500">Track live loom progress, book draft orders &amp; request LR/Invoices</p>
+              </div>
+            </div>
+
+            <form onsubmit="event.preventDefault(); handlePartyGmailLogin(document.getElementById('party-gmail-input').value);" class="space-y-3">
+              <div>
+                <label class="text-xs font-semibold text-zinc-700 block mb-1">Registered Buyer Gmail *</label>
+                <input type="email" id="party-gmail-input" required placeholder="orders@company.gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 text-xs focus:ring-2 focus:ring-zinc-950 focus:outline-none" />
+              </div>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white text-xs font-semibold shadow-sm">
+                Sign In with Buyer Gmail
+              </button>
+            </form>
+
+            <div class="pt-3 border-t border-zinc-100 space-y-2">
+              <span class="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block">One-Click Demo Buyer Accounts</span>
+              <div class="flex flex-col gap-1.5">
+                ${appState.parties.map(p => `
+                  <button onclick="handlePartyGmailLogin('${p.email}')" class="p-2.5 rounded-xl border border-zinc-200 hover:border-zinc-900 hover:bg-zinc-50 text-left flex items-center justify-between transition-colors">
+                    <div>
+                      <div class="text-xs font-bold text-zinc-900">${p.name}</div>
+                      <div class="text-[11px] text-zinc-500">${p.city} • ${p.email}</div>
+                    </div>
+                    <span class="font-mono-code text-[11px] font-bold bg-zinc-100 px-2 py-0.5 rounded">${p.code}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const party = appState.parties.find(p => p.id === appState.authenticatedPartyId);
+      if (!party) {
+        appState.authenticatedPartyId = null;
+        return renderPartyPortal();
+      }
+      const partyOrders = appState.orders.filter(o => o.partyId === party.id);
+      const partyTickets = appState.tickets.filter(t => t.partyId === party.id);
+
+      return `
+        <div class="space-y-5">
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200/80 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md bg-zinc-950 text-white font-mono-code text-[11px] font-bold">${party.code}</span>
+                <h2 class="text-base font-extrabold text-zinc-950">${party.name}</h2>
+              </div>
+              <p class="text-xs text-zinc-500 mt-0.5">${party.city} • GSTIN: ${party.gstin || 'Registered'} • New orders submit as <strong>Draft</strong> for mill confirmation</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="openNewTicketModal()" class="px-3 py-1.5 rounded-xl border border-zinc-300 hover:bg-zinc-50 text-xs font-semibold text-zinc-800">
+                + Request Ledger / LR / Invoice
+              </button>
+              <button onclick="logoutPartyPortal()" class="px-3 py-1.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-xs font-semibold text-zinc-700">
+                Sign Out
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            ${partyOrders.map(o => {
+              const m = getOrderMetrics(o);
+              return `
+                <div onclick="openOrderDrawer('${o.id}')" class="bg-white p-4 rounded-2xl border border-zinc-200/80 hover:border-zinc-900 cursor-pointer shadow-2xs space-y-3">
+                  <div class="flex items-start justify-between">
+                    <div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-mono-code text-xs font-bold bg-indigo-600 text-white px-2 py-0.5 rounded">${o.partySerial}</span>
+                        <span class="font-mono-code text-xs font-semibold text-zinc-500">${o.globalSerial}</span>
+                      </div>
+                      <div class="text-xs font-bold text-zinc-900 mt-2">Mill Stage: ${o.productionStage || 'Yarn Issued'}</div>
+                      <div class="text-[11px] text-zinc-500">${o.date} ${o.lrNumber ? `• LR: ${o.lrNumber}` : ''}</div>
+                    </div>
+                    ${renderCircularProgress(m.pct, 42, 4)}
+                  </div>
+                  <div class="text-xs text-zinc-600 space-y-1 border-t border-zinc-100 pt-2">
+                    ${o.items.map(l => `<div class="flex justify-between"><span>${l.itemName}</span><span class="font-mono-code font-semibold">${l.dispatchedQty}/${l.orderedQty} ${l.unit}</span></div>`).join('')}
+                  </div>
+                  <div class="flex items-center justify-between pt-2 border-t border-zinc-100">
+                    ${renderStatusBadge(o.status)}
+                    <span class="font-mono-code font-bold text-xs">${formatINR(m.grandTotal)}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="space-y-2.5">
+            <h3 class="text-sm font-bold text-zinc-950">Your CRM Document &amp; Support Tickets (${partyTickets.length})</h3>
+            ${renderPortalTicketsList(partyTickets)}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPortalTicketsList(tickets) {
+      if (!tickets.length) {
+        return `<div class="bg-white p-6 rounded-2xl border border-zinc-200 text-center text-xs text-zinc-500">No CRM document requests raised yet.</div>`;
+      }
+      return `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          ${tickets.map(t => `
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200/80 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="font-mono-code text-xs font-bold text-indigo-600">${t.ticketNo} • ${t.category}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${t.status === 'Resolved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}">${t.status}</span>
+              </div>
+              <div class="font-bold text-xs text-zinc-950">${t.subject}</div>
+              <p class="text-[11px] text-zinc-600">${t.description || ''}</p>
+              <div class="bg-zinc-50 rounded-xl p-2.5 space-y-1.5 max-h-28 overflow-y-auto">
+                ${(t.replies || []).map(r => `
+                  <div class="text-[11px]">
+                    <span class="font-bold ${r.role === 'admin' ? 'text-indigo-700' : 'text-zinc-800'}">${r.sender}:</span>
+                    <span class="text-zinc-600">${r.text}</span>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 11. ORDER DETAILS SLIDE-OVER DRAWER (PRINT, WHATSAPP, TIMELINE, CLOSURE)
+    // =========================================================================
+    function openOrderDrawer(orderId) {
+      appState.selectedOrderId = orderId;
+      const backdrop = document.getElementById('order-drawer-backdrop');
+      if (backdrop) backdrop.classList.remove('hidden');
+      renderOrderDrawer();
+    }
+
+    function closeOrderDrawer() {
+      appState.selectedOrderId = null;
+      const backdrop = document.getElementById('order-drawer-backdrop');
+      if (backdrop) backdrop.classList.add('hidden');
+    }
+
+    function renderOrderDrawer() {
+      const panel = document.getElementById('order-drawer-panel');
+      if (!panel || !appState.selectedOrderId) return;
+      const order = appState.orders.find(o => o.id === appState.selectedOrderId);
+      if (!order) return;
+
+      const party = appState.parties.find(p => p.id === order.partyId);
+      const agent = party ? appState.agents.find(a => a.id === party.agentId) : null;
+      const m = getOrderMetrics(order);
+      const isAdmin = appState.role === 'admin';
+      const hasInvoice = Boolean((order.invoiceNumber || '').trim());
+      const hasLR = Boolean((order.lrNumber || '').trim());
+      const canToleranceClose = isAdmin && order.status !== 'Draft' && order.status !== 'Closed' && !order.toleranceClosed && m.rawPct >= 95 && m.rawPct < 100;
+
+      panel.innerHTML = `
+        <!-- Drawer Header -->
+        <div class="px-5 py-4 bg-zinc-950 text-white flex items-center justify-between shrink-0">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="font-mono-code text-sm font-extrabold">${order.globalSerial}</span>
+              <span class="font-mono-code text-xs font-bold px-2 py-0.5 rounded bg-indigo-600 text-white">${order.partySerial}</span>
+              ${renderStatusBadge(order.status)}
+            </div>
+            <p class="text-xs text-zinc-400 mt-1">${party ? party.name : 'Buyer'} • ${order.date}</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="printOrderSlip('${order.id}')" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-white" title="Print A4/A5 Slip">
+              Print Slip
+            </button>
+            <button onclick="copyWhatsAppOrderSummary('${order.id}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white" title="Copy WhatsApp Summary">
+              WhatsApp
+            </button>
+            ${isAdmin ? `
+              <button onclick="cloneSalesOrder('${order.id}')" class="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200" title="Clone Repeat Order">
+                Clone
+              </button>
+            ` : ''}
+            <button onclick="closeOrderDrawer()" class="w-8 h-8 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 flex items-center justify-center text-lg ml-1">&times;</button>
+          </div>
+        </div>
+
+        <!-- Drawer Body -->
+        <div class="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+          <!-- Draft Acceptance Banner -->
+          ${order.status === 'Draft' ? `
+            <div class="p-4 rounded-2xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="font-bold text-amber-950 text-sm">Draft Sales Order — Awaiting Mill Acceptance</div>
+                <p class="text-amber-800 mt-0.5">Placed by <strong>${order.placedByName || 'Portal User'}</strong>. Lots are held back from the Item Waiting Queue until accepted.</p>
+              </div>
+              ${isAdmin ? `
+                <button onclick="acceptDraftOrder('${order.id}')" class="px-4 py-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-semibold shadow-sm">
+                  Accept Order (Move to Open)
+                </button>
+              ` : `<span class="px-3 py-1 rounded-lg bg-amber-200/70 text-amber-950 font-semibold">Pending Operations Review</span>`}
+            </div>
+          ` : ''}
+
+          <!-- Closure Requirement Checklist Banner (Invoice + LR Rule) -->
+          ${order.status !== 'Draft' ? `
+            <div class="p-3.5 rounded-2xl border ${order.status === 'Closed' ? 'bg-emerald-50/70 border-emerald-200' : 'bg-zinc-50 border-zinc-200'} flex flex-wrap items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="font-bold text-zinc-900">Order Closure Checklist (Both Required to Close)</div>
+                <div class="flex flex-wrap items-center gap-3 text-[11px]">
+                  <span class="${hasInvoice ? 'text-emerald-700 font-bold' : 'text-amber-700 font-semibold'}">
+                    ${hasInvoice ? '✓ GST Invoice: ' + order.invoiceNumber : '○ GST Invoice Pending'}
+                  </span>
+                  <span class="${hasLR ? 'text-emerald-700 font-bold' : 'text-amber-700 font-semibold'}">
+                    ${hasLR ? '✓ LR / Bilty: ' + order.lrNumber : '○ LR Number Pending'}
+                  </span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2.5">
+                ${renderCircularProgress(m.pct, 46, 4)}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Handloom Mill Production Stage Stepper -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-zinc-800">Handloom Mill Production Stage</span>
+              <span class="text-[11px] text-zinc-500">Current: <strong>${order.productionStage || 'Yarn Issued'}</strong></span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+              ${PRODUCTION_STAGES.map((stg, idx) => {
+                const activeIdx = PRODUCTION_STAGES.indexOf(order.productionStage || 'Yarn Issued');
+                const isDone = idx <= activeIdx;
+                return `
+                  <button
+                    type="button"
+                    ${isAdmin ? `onclick="updateOrderProductionStage('${order.id}', '${stg}')"` : 'disabled'}
+                    class="p-2 rounded-xl border text-left transition-all ${isDone ? 'bg-zinc-950 text-white border-zinc-950' : 'bg-white text-zinc-500 border-zinc-200 hover:border-zinc-400'}">
+                    <div class="text-[9px] font-mono-code opacity-70">STEP 0${idx + 1}</div>
+                    <div class="text-[11px] font-semibold truncate mt-0.5">${stg}</div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Line Items & Dispatch Fulfillment (Circular Rings Only) -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-zinc-800">Line Items &amp; Dispatch Progress</span>
+              ${canToleranceClose ? `
+                <button onclick="applyToleranceClose('${order.id}')" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold text-[11px]">
+                  Close Under ±5% Textile Tolerance (${m.rawPct}%)
+                </button>
+              ` : ''}
+            </div>
+            <div class="border border-zinc-200 rounded-2xl divide-y divide-zinc-100 overflow-hidden">
+              ${order.items.map((line, idx) => {
+                const lp = line.orderedQty > 0 ? Math.min(100, Math.round((line.dispatchedQty / line.orderedQty) * 100)) : 0;
+                return `
+                  <div class="p-3.5 bg-white flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                      ${renderCircularProgress(order.toleranceClosed ? 100 : lp, 38, 3.5)}
+                      <div>
+                        <div class="font-bold text-zinc-950">${line.itemName}</div>
+                        <div class="text-[11px] text-zinc-500">Shade: <strong>${line.shade}</strong> • Rate: ${formatINR(line.rate)}/${line.unit}</div>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      ${isAdmin && order.status !== 'Draft' ? `
+                        <label class="text-[11px] text-zinc-500">Dispatched:</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="${line.orderedQty}"
+                          value="${line.dispatchedQty}"
+                          onchange="updateOrderLineDispatched('${order.id}', ${idx}, this.value)"
+                          class="w-20 px-2 py-1 rounded-lg border border-zinc-300 font-mono-code font-bold text-right"
+                        />
+                        <span class="font-mono-code text-zinc-500">/ ${line.orderedQty} ${line.unit}</span>
+                      ` : `
+                        <span class="font-mono-code font-bold text-zinc-900">${line.dispatchedQty} / ${line.orderedQty} ${line.unit}</span>
+                      `}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- Logistics, Bales, GST Invoice & LR Submission -->
+          <div class="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-zinc-900">Dispatch Logistics, Bales &amp; Billing Documents</span>
+              ${isAdmin && order.status !== 'Draft' && !hasInvoice ? `
+                <button onclick="generateAutoGSTInvoice('${order.id}')" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">
+                  Auto-Generate GST Invoice
+                </button>
+              ` : ''}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-600 block mb-1">Transporter</label>
+                <input type="text" id="drawer-transport" value="${order.transport || ''}" ${!isAdmin ? 'disabled' : ''} class="w-full px-3 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-600 block mb-1">Bales / Thaans Packed</label>
+                <input type="number" id="drawer-bales" min="0" value="${order.baleCount || 0}" ${!isAdmin ? 'disabled' : ''} class="w-full px-3 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs font-mono-code" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-600 block mb-1">GST Tax Invoice # (Required to Close)</label>
+                <input type="text" id="drawer-invoice" value="${order.invoiceNumber || ''}" placeholder="e.g., TH/26-27/0425" ${!isAdmin ? 'disabled' : ''} class="w-full px-3 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs font-mono-code" />
+              </div>
+              <div>
+                <label class="text-[11px] font-semibold text-zinc-600 block mb-1">LR / Bilty Number (Required to Close)</label>
+                <input type="text" id="drawer-lr" value="${order.lrNumber || ''}" placeholder="e.g., VRL-8839201" ${!isAdmin ? 'disabled' : ''} class="w-full px-3 py-1.5 rounded-xl border border-zinc-300 bg-white text-xs font-mono-code" />
+              </div>
+            </div>
+            ${isAdmin ? `
+              <div class="flex justify-end">
+                <button onclick="saveOrderLogisticsAndDocs('${order.id}')" class="px-4 py-1.5 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-white font-semibold text-xs">
+                  Save Dispatch &amp; Document Details
+                </button>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Order Communication Thread (Admin, Agent & Buyer) -->
+          <div class="space-y-2">
+            <span class="font-bold text-zinc-800 block">Order Communication Thread ${agent ? `(Rep: ${agent.name})` : ''}</span>
+            <div class="border border-zinc-200 rounded-2xl p-3 bg-white space-y-2 max-h-40 overflow-y-auto">
+              ${(order.messages || []).length === 0 ? `<p class="text-zinc-400 text-[11px]">No messages yet. Post an update below.</p>` : ''}
+              ${(order.messages || []).map(msg => `
+                <div class="p-2 rounded-xl ${msg.role === 'admin' ? 'bg-zinc-900 text-white ml-6' : 'bg-zinc-100 text-zinc-900 mr-6'}">
+                  <div class="flex justify-between text-[10px] opacity-75 mb-0.5">
+                    <span class="font-bold">${msg.sender}</span>
+                    <span>${msg.time}</span>
+                  </div>
+                  <p class="text-xs">${msg.text}</p>
+                </div>
+              `).join('')}
+            </div>
+            <form onsubmit="event.preventDefault(); sendOrderMessage('${order.id}');" class="flex gap-2">
+              <input type="text" id="drawer-msg-input" placeholder="Write message to buyer, agent, or mill..." class="flex-1 px-3 py-2 rounded-xl border border-zinc-300 text-xs" />
+              <button type="submit" class="px-3.5 py-2 rounded-xl bg-zinc-950 text-white font-semibold text-xs">Send</button>
+            </form>
+          </div>
+
+          <!-- Step-Wise Order Lifecycle Timeline with Timestamps at the Bottom -->
+          <div class="pt-3 border-t border-zinc-200 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-zinc-900 uppercase tracking-wider text-[11px]">Step-Wise Order Timestamp Log</span>
+              <span class="text-[10px] text-zinc-400 font-mono-code">${(order.timeline || []).length} Recorded Steps</span>
+            </div>
+            <div class="relative pl-4 border-l-2 border-zinc-200 space-y-3">
+              ${(order.timeline || []).map((step, i) => `
+                <div class="relative">
+                  <span class="w-2.5 h-2.5 rounded-full ${i === order.timeline.length - 1 ? 'bg-emerald-500 ring-4 ring-emerald-50' : 'bg-zinc-900'} absolute -left-[21px] top-1"></span>
+                  <div class="flex flex-wrap items-baseline justify-between gap-1">
+                    <span class="font-semibold text-zinc-900">${step.label}</span>
+                    <span class="font-mono-code text-[10px] text-zinc-500">${step.timestamp}</span>
+                  </div>
+                  <div class="text-[10px] text-zinc-400">By ${step.actor || 'System'}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function acceptDraftOrder(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.status = 'Open';
+      order.status = recomputeOrderLifecycleStatus(order);
+      recordOrderStep(order, 'Draft Accepted & Released to Mill Queue', 'Operations Desk');
+      saveState();
+      showToast(`${order.globalSerial} accepted into Open production!`);
+      renderApp();
+    }
+
+    function updateOrderProductionStage(orderId, stage) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.productionStage = stage;
+      recordOrderStep(order, `Mill Production Stage: ${stage}`, 'Operations Desk');
+      saveState();
+      showToast(`Stage updated to "${stage}"`);
+      renderApp();
+    }
+
+    function updateOrderLineDispatched(orderId, lineIdx, val) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order || !order.items[lineIdx]) return;
+      const line = order.items[lineIdx];
+      const qty = Math.max(0, Math.min(Number(line.orderedQty), Number(val) || 0));
+      line.dispatchedQty = qty;
+      const prevStatus = order.status;
+      order.status = recomputeOrderLifecycleStatus(order);
+      recordOrderStep(order, `Updated Dispatch: ${line.itemName} (${qty}/${line.orderedQty} ${line.unit})`, 'Operations Desk');
+      if (prevStatus !== 'Closed' && order.status === 'Closed') {
+        recordOrderStep(order, 'Sales Order Closed (Invoice + LR Verified)', 'System');
+      }
+      saveState();
+      renderApp();
+    }
+
+    function applyToleranceClose(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      order.toleranceClosed = true;
+      order.status = recomputeOrderLifecycleStatus(order);
+      recordOrderStep(order, 'Fulfilled under ±5% Textile Shortage Tolerance', 'Operations Desk');
+      saveState();
+      showToast('Closed meterage balance under ±5% textile tolerance.');
+      renderApp();
+    }
+
+    function generateAutoGSTInvoice(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      const invNum = `TH/26-27/${String(Math.floor(425 + Math.random() * 500)).padStart(4, '0')}`;
+      const invEl = document.getElementById('drawer-invoice');
+      if (invEl) invEl.value = invNum;
+      saveOrderLogisticsAndDocs(orderId);
+    }
+
+    function saveOrderLogisticsAndDocs(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      const prevStatus = order.status;
+      order.transport = (document.getElementById('drawer-transport')?.value || '').trim();
+      order.baleCount = Number(document.getElementById('drawer-bales')?.value || 0);
+      order.invoiceNumber = (document.getElementById('drawer-invoice')?.value || '').trim();
+      order.lrNumber = (document.getElementById('drawer-lr')?.value || '').trim();
+      order.status = recomputeOrderLifecycleStatus(order);
+
+      recordOrderStep(
+        order,
+        `Logistics/Docs Updated • Bales: ${order.baleCount} • Inv: ${order.invoiceNumber || 'Pending'} • LR: ${order.lrNumber || 'Pending'}`,
+        'Operations Desk'
+      );
+
+      if (prevStatus !== 'Closed' && order.status === 'Closed') {
+        recordOrderStep(order, 'Sales Order Closed (Both GST Invoice & LR Number Submitted)', 'System');
+        showToast(`${order.globalSerial} is now CLOSED (Invoice + LR Verified)!`);
+      } else {
+        showToast('Dispatch & document details saved.');
+      }
+      saveState();
+      renderApp();
+    }
+
+    function sendOrderMessage(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      const input = document.getElementById('drawer-msg-input');
+      if (!order || !input || !input.value.trim()) return;
+
+      let sender = 'THAKUR HANDLOOM';
+      if (appState.role === 'agent') {
+        const ag = appState.agents.find(a => a.id === appState.authenticatedAgentId);
+        sender = ag ? `${ag.name} (Agent)` : 'Sales Agent';
+      } else if (appState.role === 'party') {
+        const pt = appState.parties.find(p => p.id === appState.authenticatedPartyId);
+        sender = pt ? pt.name : 'Buyer';
+      }
+
+      if (!Array.isArray(order.messages)) order.messages = [];
+      order.messages.push({
+        sender,
+        role: appState.role,
+        text: input.value.trim(),
+        time: formatCurrentTimestamp()
+      });
+      input.value = '';
+      saveState();
+      renderOrderDrawer();
+    }
+
+    function cloneSalesOrder(orderId) {
+      const src = appState.orders.find(o => o.id === orderId);
+      if (!src) return;
+      const newGlobal = getNextGlobalSerial();
+      const newParty = getNextPartySerial(src.partyId);
+      const cloned = {
+        ...cloneDefault(src),
+        id: 'ord-' + Date.now(),
+        globalSerial: newGlobal,
+        partySerial: newParty,
+        date: new Date().toISOString().slice(0, 10),
+        status: 'Open',
+        productionStage: 'Yarn Issued',
+        lrNumber: '',
+        invoiceNumber: '',
+        challanNumber: '',
+        baleCount: 0,
+        toleranceClosed: false,
+        items: src.items.map(l => ({ ...l, dispatchedQty: 0 })),
+        timeline: [{ label: `Cloned from ${src.globalSerial}`, timestamp: formatCurrentTimestamp(), actor: 'Operations Desk' }],
+        messages: []
+      };
+      appState.orders.unshift(cloned);
+      saveState();
+      showToast(`Cloned as ${newGlobal} (${newParty})`);
+      openOrderDrawer(cloned.id);
+      renderApp();
+    }
+
+    function printOrderSlip(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      const party = appState.parties.find(p => p.id === order.partyId);
+      const m = getOrderMetrics(order);
+      const slipArea = document.getElementById('print-slip-area');
+      if (!slipArea) return;
+
+      slipArea.classList.remove('hidden');
+      slipArea.innerHTML = `
+        <div style="font-family:Inter,sans-serif; max-width:750px; margin:0 auto; border:2px solid #09090b; padding:24px;">
+          <div style="display:flex; justify-content:space-between; border-bottom:2px solid #09090b; padding-bottom:12px;">
+            <div>
+              <h1 style="font-size:20px; font-weight:800; margin:0;">THAKUR HANDLOOM</h1>
+              <p style="font-size:12px; color:#52525b; margin:2px 0 0;">Manpur Handloom &amp; Textile Cluster • Sales Order &amp; Packing Slip</p>
+            </div>
+            <div style="text-align:right; font-family:monospace;">
+              <div style="font-size:15px; font-weight:800;">${order.globalSerial} / ${order.partySerial}</div>
+              <div style="font-size:12px;">Date: ${order.date}</div>
+              <div style="font-size:12px;">Status: ${order.status}</div>
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; margin-top:14px; font-size:12px;">
+            <div>
+              <strong>Buyer Party:</strong> ${party ? party.name : ''}<br/>
+              <strong>City:</strong> ${party ? party.city : ''} • <strong>GSTIN:</strong> ${party ? party.gstin : ''}<br/>
+              <strong>Buyer Ref#:</strong> ${order.poRef || '-'}
+            </div>
+            <div style="text-align:right;">
+              <strong>Transporter:</strong> ${order.transport || '-'}<br/>
+              <strong>LR / Bilty#:</strong> ${order.lrNumber || 'Pending'}<br/>
+              <strong>GST Invoice#:</strong> ${order.invoiceNumber || 'Pending'} • <strong>Bales:</strong> ${order.baleCount || 0}
+            </div>
+          </div>
+          <table style="width:100%; border-collapse:collapse; margin-top:16px; font-size:12px;">
+            <thead>
+              <tr style="background:#f4f4f5; border-top:1px solid #09090b; border-bottom:1px solid #09090b;">
+                <th style="padding:8px; text-align:left;">Quality Description</th>
+                <th style="padding:8px; text-align:left;">Shade</th>
+                <th style="padding:8px; text-align:right;">Ordered</th>
+                <th style="padding:8px; text-align:right;">Dispatched</th>
+                <th style="padding:8px; text-align:right;">Rate</th>
+                <th style="padding:8px; text-align:right;">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${order.items.map(l => `
+                <tr style="border-bottom:1px solid #e4e4e7;">
+                  <td style="padding:8px;">${l.itemName}</td>
+                  <td style="padding:8px;">${l.shade}</td>
+                  <td style="padding:8px; text-align:right;">${l.orderedQty} ${l.unit}</td>
+                  <td style="padding:8px; text-align:right;">${l.dispatchedQty} ${l.unit}</td>
+                  <td style="padding:8px; text-align:right;">₹${l.rate}</td>
+                  <td style="padding:8px; text-align:right;">₹${(l.orderedQty * l.rate).toLocaleString('en-IN')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+          <div style="margin-top:14px; text-align:right; font-size:13px;">
+            <div>Subtotal: <strong>${formatINR(m.subtotal)}</strong> | GST (5%): <strong>${formatINR(m.gst)}</strong></div>
+            <div style="font-size:16px; margin-top:4px;">Grand Total: <strong>${formatINR(m.grandTotal)}</strong></div>
+          </div>
+          <div style="margin-top:28px; display:flex; justify-content:space-between; font-size:11px; color:#52525b;">
+            <span>Receiver's Signature &amp; Stamp</span>
+            <span>For THAKUR HANDLOOM (Authorized Signatory)</span>
+          </div>
+        </div>
+      `;
+      window.print();
+      setTimeout(() => slipArea.classList.add('hidden'), 500);
+    }
+
+    function copyWhatsAppOrderSummary(orderId) {
+      const order = appState.orders.find(o => o.id === orderId);
+      if (!order) return;
+      const party = appState.parties.find(p => p.id === order.partyId);
+      const m = getOrderMetrics(order);
+      const lines = order.items.map(l => `• ${l.itemName} (${l.shade}): ${l.dispatchedQty}/${l.orderedQty} ${l.unit}`).join('\n');
+      const text = `*THAKUR HANDLOOM — Order Update*\n` +
+        `Order: *${order.globalSerial}* (${order.partySerial})\n` +
+        `Party: *${party ? party.name : ''}*\n` +
+        `Status: *${order.status}* (${m.pct}%)\n` +
+        `Stage: ${order.productionStage || 'Yarn Issued'}\n` +
+        `${lines}\n` +
+        `Transport: ${order.transport || '-'} | LR#: ${order.lrNumber || 'Pending'}\n` +
+        `GST Invoice#: ${order.invoiceNumber || 'Pending'} | Total: *${formatINR(m.grandTotal)}*`;
+
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('WhatsApp order summary copied to clipboard!');
+    }
+
+    // =========================================================================
+    // 12. NEW SALES ORDER MODAL, INLINE PARTY, SMART RECOMMENDATIONS & SUBMIT
+    // =========================================================================
+    let modalLineItems = [];
+
+    function openNewOrderModal(prefillData = null) {
+      const modal = document.getElementById('new-order-modal');
+      if (!modal) return;
+
+      document.getElementById('order-date-input').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('order-po-ref-input').value = prefillData?.poRef || '';
+      document.getElementById('order-notes-input').value = prefillData?.notes || '';
+      document.getElementById('order-priority-input').value = prefillData?.priority || 'Normal';
+      toggleInlineNewPartyBox(false);
+
+      // Populate Transports
+      const trnSel = document.getElementById('order-transport-input');
+      trnSel.innerHTML = appState.transports.map(t => `<option value="${t.name}" ${prefillData?.transport === t.name ? 'selected' : ''}>${t.name}</option>`).join('');
+
+      // Populate Agents dropdown for inline new party
+      const inlineAgentSel = document.getElementById('inline-party-agent');
+      if (inlineAgentSel) {
+        inlineAgentSel.innerHTML = `<option value="">-- Direct / No Agent --</option>` +
+          appState.agents.map(a => `<option value="${a.id}" ${appState.authenticatedAgentId === a.id ? 'selected' : ''}>${a.name} (${a.code})</option>`).join('');
+      }
+
+      // Role-scoped accessible parties
+      let allowedParties = appState.parties;
+      const modeBadge = document.getElementById('modal-role-mode-badge');
+      const saveDraftBtn = document.getElementById('save-draft-btn');
+      const primaryBtn = document.getElementById('submit-order-primary-btn');
+      const toggleNewPartyBtn = document.getElementById('toggle-inline-party-btn');
+
+      if (appState.role === 'agent') {
+        allowedParties = appState.parties.filter(p => p.agentId === appState.authenticatedAgentId);
+        if (modeBadge) modeBadge.textContent = 'Agent Portal (Submits as Draft)';
+        if (saveDraftBtn) saveDraftBtn.classList.add('hidden');
+        if (primaryBtn) primaryBtn.textContent = 'Submit Draft Sales Order';
+        if (toggleNewPartyBtn) toggleNewPartyBtn.classList.remove('hidden');
+      } else if (appState.role === 'party') {
+        allowedParties = appState.parties.filter(p => p.id === appState.authenticatedPartyId);
+        if (modeBadge) modeBadge.textContent = 'Client Portal (Submits as Draft)';
+        if (saveDraftBtn) saveDraftBtn.classList.add('hidden');
+        if (primaryBtn) primaryBtn.textContent = 'Submit Draft Order Request';
+        if (toggleNewPartyBtn) toggleNewPartyBtn.classList.add('hidden');
+      } else {
+        if (modeBadge) modeBadge.textContent = 'Operations Mode';
+        if (saveDraftBtn) saveDraftBtn.classList.remove('hidden');
+        if (primaryBtn) primaryBtn.textContent = 'Confirm & Book Sales Order';
+        if (toggleNewPartyBtn) toggleNewPartyBtn.classList.remove('hidden');
+      }
+
+      // Datalist & Quick Chips
+      const dl = document.getElementById('parties-datalist');
+      dl.innerHTML = allowedParties.map(p => `<option value="${p.name}"></option>`).join('');
+
+      const chipsEl = document.getElementById('order-party-quick-chips');
+      chipsEl.innerHTML = allowedParties.map(p => `
+        <button type="button" onclick="selectOrderPartyById('${p.id}')" class="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold transition-colors">
+          ${p.name} <span class="font-mono-code text-zinc-500">(${p.code})</span>
+        </button>
+      `).join('');
+
+      // Auto-populate Buyer Party
+      let defaultParty = null;
+      if (prefillData?.partyId) {
+        defaultParty = allowedParties.find(p => p.id === prefillData.partyId);
+      }
+      if (!defaultParty && appState.role === 'party' && appState.authenticatedPartyId) {
+        defaultParty = allowedParties.find(p => p.id === appState.authenticatedPartyId);
+      }
+      if (!defaultParty && appState.partyFilter !== 'ALL') {
+        defaultParty = allowedParties.find(p => p.id === appState.partyFilter);
+      }
+      if (!defaultParty && allowedParties.length > 0) {
+        defaultParty = allowedParties[0];
+      }
+
+      if (defaultParty) {
+        selectOrderPartyById(defaultParty.id);
+      } else {
+        document.getElementById('order-party-search-input').value = '';
+        document.getElementById('order-party-id-hidden').value = '';
+        updateSerialPreview();
+      }
+
+      // Line Items initialization
+      if (prefillData?.items && prefillData.items.length) {
+        modalLineItems = prefillData.items.map(l => ({ ...l }));
+      } else {
+        const firstItm = appState.items[0] || { id: 'itm-1', name: '60s Cambric Cotton Poplin', unit: 'Mtr', baseRate: 145 };
+        modalLineItems = [{
+          itemId: firstItm.id,
+          itemName: firstItm.name,
+          shade: 'Natural / Bleached',
+          orderedQty: 500,
+          unit: firstItm.unit,
+          rate: firstItm.baseRate
+        }];
+      }
+
+      renderModalLineItems();
+      modal.classList.remove('hidden');
+    }
+
+    function closeNewOrderModal() {
+      const modal = document.getElementById('new-order-modal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function selectOrderPartyById(partyId) {
+      const party = appState.parties.find(p => p.id === partyId);
+      if (!party) return;
+      document.getElementById('order-party-search-input').value = party.name;
+      document.getElementById('order-party-id-hidden').value = party.id;
+      updateSerialPreview();
+      renderPartyCreditWarning(party.id);
+      renderSmartItemRecommendations(party.id);
+    }
+
+    function handleOrderPartyInputChange() {
+      const val = (document.getElementById('order-party-search-input')?.value || '').trim().toLowerCase();
+      const match = appState.parties.find(p => p.name.toLowerCase() === val || p.code.toLowerCase() === val);
+      const hidden = document.getElementById('order-party-id-hidden');
+      if (match) {
+        hidden.value = match.id;
+        updateSerialPreview();
+        renderPartyCreditWarning(match.id);
+        renderSmartItemRecommendations(match.id);
+      } else {
+        hidden.value = '';
+        updateSerialPreview();
+        renderPartyCreditWarning(null);
+        renderSmartItemRecommendations(null);
+      }
+    }
+
+    function updateSerialPreview() {
+      const partyId = document.getElementById('order-party-id-hidden')?.value;
+      document.getElementById('preview-global-serial').textContent = getNextGlobalSerial();
+      document.getElementById('preview-party-serial').textContent = partyId ? getNextPartySerial(partyId) : 'NEW-01';
+    }
+
+    function renderPartyCreditWarning(partyId) {
+      const box = document.getElementById('order-party-credit-warning');
+      if (!box) return;
+      if (!partyId) {
+        box.innerHTML = '';
+        return;
+      }
+      const party = appState.parties.find(p => p.id === partyId);
+      if (!party || !party.creditLimit) {
+        box.innerHTML = '';
+        return;
+      }
+      let openExposure = 0;
+      appState.orders.forEach(o => {
+        if (o.partyId === partyId && o.status !== 'Closed') {
+          openExposure += getOrderMetrics(o).grandTotal;
+        }
+      });
+      const pct = Math.round((openExposure / party.creditLimit) * 100);
+      if (pct >= 75) {
+        box.innerHTML = `
+          <div class="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-[11px] text-rose-800 flex items-center justify-between">
+            <span><strong>Credit Guardrail:</strong> ${party.name} open exposure is <strong>${formatINR(openExposure)}</strong> (${pct}% of ${formatINR(party.creditLimit)} limit).</span>
+          </div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="text-[11px] text-zinc-500">
+            Credit Exposure: <strong class="text-zinc-800">${formatINR(openExposure)}</strong> / ${formatINR(party.creditLimit)} (${pct}% utilized)
+          </div>
+        `;
+      }
+    }
+
+    // Intelligent Item Recommendation Engine (Customer History + Regional City Hub Demand)
+    function renderSmartItemRecommendations(partyId) {
+      const box = document.getElementById('smart-item-recommendations-box');
+      if (!box) return;
+      if (!partyId) {
+        box.innerHTML = `<div class="text-[11px] text-amber-900 font-semibold">Select a Buyer Party to see personalized &amp; city-hub quality suggestions.</div>`;
+        return;
+      }
+      const party = appState.parties.find(p => p.id === partyId);
+      if (!party) return;
+
+      // 1. Customer's own regular purchased items
+      const customerMap = {};
+      appState.orders.filter(o => o.partyId === partyId).forEach(o => {
+        (o.items || []).forEach(l => {
+          const key = l.itemName;
+          if (!customerMap[key]) {
+            customerMap[key] = { itemId: l.itemId, itemName: l.itemName, shade: l.shade, rate: l.rate, unit: l.unit, totalQty: 0, count: 0 };
+          }
+          customerMap[key].totalQty += Number(l.orderedQty) || 0;
+          customerMap[key].count += 1;
+          customerMap[key].shade = l.shade;
+        });
+      });
+      const regularPicks = Object.values(customerMap).sort((a, b) => b.count - a.count).slice(0, 3);
+
+      // 2. Regional / City hub popular items from other buyers in same city
+      const cityPartyIds = appState.parties.filter(p => p.city && party.city && p.city.toLowerCase() === party.city.toLowerCase() && p.id !== partyId).map(p => p.id);
+      const areaMap = {};
+      appState.orders.filter(o => cityPartyIds.includes(o.partyId)).forEach(o => {
+        (o.items || []).forEach(l => {
+          if (!customerMap[l.itemName]) {
+            areaMap[l.itemName] = { itemId: l.itemId, itemName: l.itemName, shade: l.shade, rate: l.rate, unit: l.unit, qty: Number(l.orderedQty) || 500 };
+          }
+        });
+      });
+      const areaPicks = Object.values(areaMap).slice(0, 2);
+
+      box.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold text-amber-950">Smart Quality Suggestions for ${party.name} (${party.city})</span>
+          <span class="text-[10px] text-amber-700 font-medium">Click chip to add/increment</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          ${regularPicks.map(r => {
+            const avgQty = Math.max(100, Math.round(r.totalQty / r.count));
+            return `
+              <button type="button" onclick="applyRecommendedLineItem('${r.itemId}', '${r.itemName.replace(/'/g, "\\'")}', '${r.shade.replace(/'/g, "\\'")}', ${avgQty}, '${r.unit}', ${r.rate})"
+                class="px-2.5 py-1 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-[11px] font-semibold text-zinc-900 shadow-2xs transition-colors">
+                ★ Regular: ${r.itemName} (${r.shade} • ${avgQty} ${r.unit})
+              </button>
+            `;
+          }).join('')}
+          ${areaPicks.map(a => `
+            <button type="button" onclick="applyRecommendedLineItem('${a.itemId}', '${a.itemName.replace(/'/g, "\\'")}', '${a.shade.replace(/'/g, "\\'")}', ${a.qty}, '${a.unit}', ${a.rate})"
+              class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-semibold text-indigo-900 transition-colors">
+              ◈ Trending in ${party.city}: ${a.itemName} (${a.shade})
+            </button>
+          `).join('')}
+          ${regularPicks.length === 0 && areaPicks.length === 0 ? `
+            <span class="text-[11px] text-amber-800">First-time buyer in ${party.city} — standard handloom catalog rates loaded below.</span>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function applyRecommendedLineItem(itemId, itemName, shade, qty, unit, rate) {
+      const existingIdx = modalLineItems.findIndex(l => l.itemName === itemName && l.shade === shade);
+      if (existingIdx >= 0) {
+        modalLineItems[existingIdx].orderedQty = Number(modalLineItems[existingIdx].orderedQty) + Number(qty);
+      } else {
+        modalLineItems.push({ itemId, itemName, shade, orderedQty: qty, unit, rate });
+      }
+      renderModalLineItems();
+      showToast(`Added ${itemName} (${shade})`);
+    }
+
+    // Inline "+ New Party" inside Order Form
+    function toggleInlineNewPartyBox(forceState) {
+      const box = document.getElementById('inline-new-party-box');
+      if (!box) return;
+      if (typeof forceState === 'boolean') {
+        box.classList.toggle('hidden', !forceState);
+      } else {
+        box.classList.toggle('hidden');
+      }
+    }
+
+    function autoSuggestInlinePartyCode() {
+      const name = (document.getElementById('inline-party-name')?.value || '').trim();
+      const codeEl = document.getElementById('inline-party-code');
+      if (!codeEl || !name) return;
+      const letters = name.replace(/[^a-zA-Z]/g, '').toUpperCase();
+      codeEl.value = letters.slice(0, 4);
+    }
+
+    function saveInlineNewParty() {
+      const name = (document.getElementById('inline-party-name')?.value || '').trim();
+      const code = (document.getElementById('inline-party-code')?.value || '').trim().toUpperCase();
+      const city = (document.getElementById('inline-party-city')?.value || '').trim();
+      const email = (document.getElementById('inline-party-email')?.value || '').trim().toLowerCase();
+      const agentId = document.getElementById('inline-party-agent')?.value || (appState.role === 'agent' ? appState.authenticatedAgentId : '');
+      const creditLimit = Number(document.getElementById('inline-party-credit')?.value || 500000);
+
+      if (!name || !code || !city || !email) {
+        showToast('Please fill Party Name, Prefix Code, City, and Gmail.', 'error');
+        return;
+      }
+
+      const newParty = {
+        id: 'pty-' + Date.now(),
+        name,
+        code,
+        city,
+        gstin: '27NEW' + code + '1Z5',
+        email,
+        phone: '+91 98000 00000',
+        agentId,
+        creditLimit
+      };
+      appState.parties.push(newParty);
+      saveState();
+
+      // Refresh datalist & chips and auto-select the newly created party
+      const dl = document.getElementById('parties-datalist');
+      if (dl) dl.innerHTML += `<option value="${newParty.name}"></option>`;
+      const chipsEl = document.getElementById('order-party-quick-chips');
+      if (chipsEl) {
+        chipsEl.innerHTML += `
+          <button type="button" onclick="selectOrderPartyById('${newParty.id}')" class="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-[11px] font-semibold">
+            ${newParty.name} <span class="font-mono-code text-zinc-500">(${newParty.code})</span>
+          </button>
+        `;
+      }
+      selectOrderPartyById(newParty.id);
+      toggleInlineNewPartyBox(false);
+      showToast(`Created & selected ${newParty.name} (${newParty.code}-01)!`);
+    }
+
+    function addOrderLineItemRow() {
+      const itm = appState.items[0] || { id: 'itm-1', name: '60s Cambric Cotton Poplin', unit: 'Mtr', baseRate: 145 };
+      modalLineItems.push({
+        itemId: itm.id,
+        itemName: itm.name,
+        shade: 'Standard Shade',
+        orderedQty: 500,
+        unit: itm.unit,
+        rate: itm.baseRate
+      });
+      renderModalLineItems();
+    }
+
+    function removeOrderLineItemRow(idx) {
+      if (modalLineItems.length <= 1) {
+        showToast('At least one fabric quality item is required.', 'warn');
+        return;
+      }
+      modalLineItems.splice(idx, 1);
+      renderModalLineItems();
+    }
+
+    function onModalItemSelectChange(idx, itemId) {
+      const itm = appState.items.find(i => i.id === itemId);
+      if (!itm || !modalLineItems[idx]) return;
+      modalLineItems[idx].itemId = itm.id;
+      modalLineItems[idx].itemName = itm.name;
+      modalLineItems[idx].unit = itm.unit;
+      modalLineItems[idx].rate = itm.baseRate;
+      renderModalLineItems();
+    }
+
+    function updateModalLineField(idx, field, val) {
+      if (!modalLineItems[idx]) return;
+      if (field === 'orderedQty' || field === 'rate') {
+        modalLineItems[idx][field] = Number(val) || 0;
+      } else {
+        modalLineItems[idx][field] = val;
+      }
+      recalculateModalTotals();
+    }
+
+    function renderModalLineItems() {
+      const tbody = document.getElementById('order-line-items-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = modalLineItems.map((line, idx) => {
+        const lineAmt = (Number(line.orderedQty) || 0) * (Number(line.rate) || 0);
+        return `
+          <tr>
+            <td class="p-2">
+              <select onchange="onModalItemSelectChange(${idx}, this.value)" class="w-full px-2 py-1.5 rounded-lg border border-zinc-200 bg-white font-semibold">
+                ${appState.items.map(i => `<option value="${i.id}" ${i.name === line.itemName ? 'selected' : ''}>${i.name}</option>`).join('')}
+              </select>
+            </td>
+            <td class="p-2">
+              <input type="text" value="${line.shade}" oninput="updateModalLineField(${idx}, 'shade', this.value)" class="w-full px-2 py-1.5 rounded-lg border border-zinc-200" />
+            </td>
+            <td class="p-2">
+              <input type="number" min="1" value="${line.orderedQty}" oninput="updateModalLineField(${idx}, 'orderedQty', this.value); this.closest('tr').querySelector('.line-amt-cell').textContent = formatINR((Number(this.value)||0) * modalLineItems[${idx}].rate);" class="w-full px-2 py-1.5 rounded-lg border border-zinc-200 font-mono-code font-bold text-right" />
+            </td>
+            <td class="p-2">
+              <select onchange="updateModalLineField(${idx}, 'unit', this.value)" class="w-full px-1.5 py-1.5 rounded-lg border border-zinc-200 bg-white">
+                ${appState.units.map(u => `<option value="${u.symbol}" ${u.symbol === line.unit ? 'selected' : ''}>${u.symbol}</option>`).join('')}
+              </select>
+            </td>
+            <td class="p-2">
+              <input type="number" min="1" value="${line.rate}" oninput="updateModalLineField(${idx}, 'rate', this.value); this.closest('tr').querySelector('.line-amt-cell').textContent = formatINR(modalLineItems[${idx}].orderedQty * (Number(this.value)||0));" class="w-full px-2 py-1.5 rounded-lg border border-zinc-200 font-mono-code text-right" />
+            </td>
+            <td class="p-2 text-right font-mono-code font-bold text-zinc-900 line-amt-cell">${formatINR(lineAmt)}</td>
+            <td class="p-2 text-center">
+              <button type="button" onclick="removeOrderLineItemRow(${idx})" class="text-zinc-400 hover:text-rose-600 font-bold text-base">&times;</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      recalculateModalTotals();
+    }
+
+    function recalculateModalTotals() {
+      let totalQty = 0;
+      let subtotal = 0;
+      modalLineItems.forEach(l => {
+        totalQty += Number(l.orderedQty) || 0;
+        subtotal += (Number(l.orderedQty) || 0) * (Number(l.rate) || 0);
+      });
+      const gst = Math.round(subtotal * 0.05);
+      const grand = subtotal + gst;
+      document.getElementById('modal-total-qty').textContent = totalQty.toLocaleString();
+      document.getElementById('modal-gst-amt').textContent = formatINR(gst);
+      document.getElementById('modal-grand-total').textContent = formatINR(grand);
+    }
+
+    function submitNewOrder(requestedMode = 'Open') {
+      let partyId = document.getElementById('order-party-id-hidden')?.value;
+      const partyNameText = (document.getElementById('order-party-search-input')?.value || '').trim();
+      if (!partyId && partyNameText) {
+        const found = appState.parties.find(p => p.name.toLowerCase() === partyNameText.toLowerCase());
+        if (found) partyId = found.id;
+      }
+
+      if (!partyId) {
+        showToast('Please select a valid Buyer Party or click "+ New Party".', 'error');
+        return;
+      }
+
+      // Enforce Draft mode when placed from Agent Portal or Client Portal
+      const isPortalOrder = appState.role === 'agent' || appState.role === 'party';
+      const finalStatus = isPortalOrder ? 'Draft' : requestedMode;
+
+      let actorName = 'Operations Desk';
+      if (appState.role === 'agent') {
+        const ag = appState.agents.find(a => a.id === appState.authenticatedAgentId);
+        actorName = ag ? `${ag.name} (${ag.code})` : 'Sales Agent';
+      } else if (appState.role === 'party') {
+        const pt = appState.parties.find(p => p.id === appState.authenticatedPartyId);
+        actorName = pt ? pt.name : 'Client Portal';
+      }
+
+      const globalSerial = getNextGlobalSerial();
+      const partySerial = getNextPartySerial(partyId);
+
+      const newOrder = {
+        id: 'ord-' + Date.now(),
+        globalSerial,
+        partySerial,
+        partyId,
+        poRef: (document.getElementById('order-po-ref-input')?.value || '').trim(),
+        date: document.getElementById('order-date-input')?.value || new Date().toISOString().slice(0, 10),
+        priority: document.getElementById('order-priority-input')?.value || 'Normal',
+        status: finalStatus,
+        productionStage: 'Yarn Issued',
+        transport: document.getElementById('order-transport-input')?.value || '',
+        lrNumber: '',
+        invoiceNumber: '',
+        challanNumber: '',
+        baleCount: 0,
+        toleranceClosed: false,
+        paymentTerms: document.getElementById('order-payment-terms-input')?.value || 'Net 30 Days',
+        notes: (document.getElementById('order-notes-input')?.value || '').trim(),
+        placedByRole: appState.role,
+        placedByName: actorName,
+        items: modalLineItems.map(l => ({
+          itemId: l.itemId,
+          itemName: l.itemName,
+          shade: l.shade || 'Standard',
+          orderedQty: Number(l.orderedQty) || 100,
+          dispatchedQty: 0,
+          unit: l.unit || 'Mtr',
+          rate: Number(l.rate) || 100
+        })),
+        timeline: [
+          {
+            label: finalStatus === 'Draft' ? 'Draft Sales Order Submitted (Awaiting Acceptance)' : 'Sales Order Created & Confirmed',
+            timestamp: formatCurrentTimestamp(),
+            actor: actorName
+          }
+        ],
+        messages: []
+      };
+
+      appState.orders.unshift(newOrder);
+      saveState();
+      closeNewOrderModal();
+      showToast(
+        finalStatus === 'Draft'
+          ? `Draft Order ${globalSerial} (${partySerial}) submitted for approval!`
+          : `Sales Order ${globalSerial} (${partySerial}) booked!`
+      );
+      renderApp();
+    }
+
+    // =========================================================================
+    // 13. GEMINI-POWERED QUICK ENTRY COMMAND BAR
+    // =========================================================================
+    function toggleQuickEntryHelper(show) {
+      const box = document.getElementById('quick-entry-helper');
+      if (!box) return;
+      box.classList.toggle('hidden', !show);
+    }
+
+    function applyQuickPromptExample(text) {
+      const input = document.getElementById('quick-entry-input');
+      if (!input) return;
+      input.value = text;
+      updateQuickEntryClearBtn();
+      input.focus();
+    }
+
+    function updateQuickEntryClearBtn() {
+      const input = document.getElementById('quick-entry-input');
+      const btn = document.getElementById('quick-entry-clear');
+      if (!input || !btn) return;
+      btn.classList.toggle('hidden', input.value.length === 0);
+    }
+
+    function clearQuickEntryInput() {
+      const input = document.getElementById('quick-entry-input');
+      if (!input) return;
+      input.value = '';
+      updateQuickEntryClearBtn();
+      input.focus();
+    }
+
+    async function handleQuickEntrySubmit(e) {
+      e.preventDefault();
+      const input = document.getElementById('quick-entry-input');
+      const submitBtn = document.getElementById('quick-entry-submit-btn');
+      const raw = (input?.value || '').trim();
+      if (!raw) return;
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = `<span class="animate-pulse">Parsing...</span>`;
+
+      try {
+        const parsed = await parseQuickOrderWithGemini(raw);
+        createOrderFromQuickParsed(parsed, raw);
+        input.value = '';
+        updateQuickEntryClearBtn();
+        toggleQuickEntryHelper(false);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = `<span>Book Order</span><kbd class="hidden sm:inline px-1.5 py-0.2 bg-indigo-700 rounded font-mono-code text-[10px]">↵</kbd>`;
+      }
+    }
+
+    async function parseQuickOrderWithGemini(promptText) {
+      // Attempt Gemini 3 Flash structured extraction if runtime key is configured; otherwise smart local NLP fallback
+      const apiKey = window.GEMINI_API_KEY || '';
+      if (apiKey) {
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                parts: [{
+                  text: `Extract textile sales order JSON from: "${promptText}".
+Available parties: ${appState.parties.map(p => `${p.name} (${p.code})`).join(', ')}.
+Available items: ${appState.items.map(i => `${i.name} (${i.sku})`).join(', ')}.
+Return ONLY valid JSON: {"partyCode":"","priority":"Normal|Urgent|VIP Dispatch","transport":"","items":[{"itemName":"","shade":"","qty":500,"rate":0}]}`
+                }]
+              }],
+              generationConfig: { responseMimeType: 'application/json' }
+            })
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (txt) return JSON.parse(txt);
+          }
+        } catch (err) {
+          // Fall through to deterministic NLP parser
+        }
+      }
+
+      // Deterministic Natural Language + #Tag Parser
+      const lower = promptText.toLowerCase();
+      let matchedParty = null;
+      if (appState.role === 'party' && appState.authenticatedPartyId) {
+        matchedParty = appState.parties.find(p => p.id === appState.authenticatedPartyId);
+      } else {
+        const allowedParties = appState.role === 'agent'
+          ? appState.parties.filter(p => p.agentId === appState.authenticatedAgentId)
+          : appState.parties;
+        matchedParty = allowedParties.find(p =>
+          lower.includes(p.code.toLowerCase()) ||
+          p.name.toLowerCase().split(' ').some(w => w.length > 3 && lower.includes(w))
+        ) || allowedParties[0];
+      }
+
+      let priority = 'Normal';
+      if (lower.includes('urgent') || lower.includes('asap') || lower.includes('jaldi')) priority = 'Urgent';
+      else if (lower.includes('vip')) priority = 'VIP Dispatch';
+
+      const matchedTransport = appState.transports.find(t =>
+        lower.includes(t.name.split(' ')[0].toLowerCase())
+      )?.name || appState.transports[0]?.name || 'VRL Logistics Ltd';
+
+      // Extract quantities (*1200 or 1200 mtr/mtrs)
+      const qtyMatches = [...promptText.matchAll(/(?:\*|(\b))(\d{2,6})(?:\s*(?:mtrs?|meters?|kgs?|pcs))?\b/gi)];
+      const extractedQtys = qtyMatches.map(m => parseInt(m[2], 10)).filter(n => n >= 10);
+      const rateMatch = promptText.match(/@(\d+)/);
+      const customRate = rateMatch ? parseInt(rateMatch[1], 10) : 0;
+
+      // Match items mentioned
+      const matchedItems = appState.items.filter(i =>
+        lower.includes(i.sku.toLowerCase()) ||
+        i.name.toLowerCase().split(' ').some(w => w.length > 3 && lower.includes(w))
+      );
+
+      const shades = ['Navy Blue', 'Bleached White', 'Natural Honey', 'Charcoal Grey', 'Royal Gold', 'Indigo Rust', 'Ivory Oat'];
+      const detectedShade = shades.find(s => lower.includes(s.toLowerCase().split(' ')[0])) || 'Standard Mill Shade';
+
+      const finalItems = (matchedItems.length ? matchedItems : [appState.items[0]]).map((itm, idx) => ({
+        itemId: itm.id,
+        itemName: itm.name,
+        shade: detectedShade,
+        qty: extractedQtys[idx] || extractedQtys[0] || 500,
+        unit: itm.unit,
+        rate: customRate || itm.baseRate
+      }));
+
+      return {
+        partyId: matchedParty?.id,
+        priority,
+        transport: matchedTransport,
+        items: finalItems
+      };
+    }
+
+    function createOrderFromQuickParsed(parsed, rawPrompt) {
+      const partyId = parsed.partyId || appState.parties[0]?.id;
+      const isPortal = appState.role === 'agent' || appState.role === 'party';
+      const status = isPortal ? 'Draft' : 'Open';
+
+      let actor = 'Gemini AI Quick Bar';
+      if (appState.role === 'agent') {
+        const ag = appState.agents.find(a => a.id === appState.authenticatedAgentId);
+        actor = ag ? `${ag.name} (AI Quick Bar)` : 'Agent AI Bar';
+      } else if (appState.role === 'party') {
+        const pt = appState.parties.find(p => p.id === appState.authenticatedPartyId);
+        actor = pt ? `${pt.name} (AI Quick Bar)` : 'Client AI Bar';
+      }
+
+      const globalSerial = getNextGlobalSerial();
+      const partySerial = getNextPartySerial(partyId);
+
+      const order = {
+        id: 'ord-' + Date.now(),
+        globalSerial,
+        partySerial,
+        partyId,
+        poRef: 'AI-QCK',
+        date: new Date().toISOString().slice(0, 10),
+        priority: parsed.priority || 'Normal',
+        status,
+        productionStage: 'Yarn Issued',
+        transport: parsed.transport || 'VRL Logistics Ltd',
+        lrNumber: '',
+        invoiceNumber: '',
+        challanNumber: '',
+        baleCount: 0,
+        toleranceClosed: false,
+        paymentTerms: 'Net 30 Days',
+        notes: `Booked via Quick Entry: "${rawPrompt}"`,
+        placedByRole: appState.role,
+        placedByName: actor,
+        items: (parsed.items || []).map(l => ({
+          itemId: l.itemId || 'itm-1',
+          itemName: l.itemName || '60s Cambric Cotton Poplin',
+          shade: l.shade || 'Standard',
+          orderedQty: Number(l.qty) || 500,
+          dispatchedQty: 0,
+          unit: l.unit || 'Mtr',
+          rate: Number(l.rate) || 145
+        })),
+        timeline: [{
+          label: status === 'Draft' ? 'Draft Created via Gemini Quick Entry' : 'Order Booked via Gemini Quick Entry',
+          timestamp: formatCurrentTimestamp(),
+          actor
+        }],
+        messages: []
+      };
+
+      appState.orders.unshift(order);
+      saveState();
+      showToast(
+        status === 'Draft'
+          ? `AI Draft ${globalSerial} (${partySerial}) queued for acceptance!`
+          : `AI Booked ${globalSerial} (${partySerial})!`
+      );
+      renderApp();
+    }
+
+    // =========================================================================
+    // 14. MASTER DATA HUB (PARTIES WITH AGENT MAPPING, AGENTS, ITEMS, ETC.)
+    // =========================================================================
+    function renderMastersHubTab() {
+      const tabs = [
+        { id: 'parties', label: `Buyer Parties (${appState.parties.length})` },
+        { id: 'agents', label: `Sales Agents (${appState.agents.length})` },
+        { id: 'items', label: `Fabric Qualities (${appState.items.length})` },
+        { id: 'transports', label: `Transporters (${appState.transports.length})` },
+        { id: 'units', label: `Units (${appState.units.length})` },
+        { id: 'groups', label: `Groups (${appState.itemGroups.length})` }
+      ];
+
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap gap-1.5 bg-white p-2 rounded-2xl border border-zinc-200/80">
+            ${tabs.map(t => `
+              <button onclick="setMasterSubTab('${t.id}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${appState.masterSubTab === t.id ? 'bg-zinc-950 text-white' : 'text-zinc-600 hover:bg-zinc-100'}">
+                ${t.label}
+              </button>
+            `).join('')}
+          </div>
+
+          ${appState.masterSubTab === 'parties' ? `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <form onsubmit="event.preventDefault(); submitNewPartyMaster();" class="bg-white p-4 rounded-2xl border border-zinc-200/80 space-y-3 text-xs h-fit">
+                <h3 class="font-bold text-sm text-zinc-950">Add Buyer Party</h3>
+                <input type="text" id="m-party-name" required placeholder="Buyer Company Name *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input type="text" id="m-party-code" required maxlength="6" placeholder="Prefix Code (e.g. RYMD) *" class="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono-code uppercase" />
+                  <input type="text" id="m-party-city" required placeholder="City / Hub *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                </div>
+                <input type="email" id="m-party-email" required placeholder="Portal Gmail (buyer@gmail.com) *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <input type="text" id="m-party-gstin" placeholder="GSTIN Number" class="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono-code" />
+                <div>
+                  <label class="text-[11px] font-semibold text-zinc-600 block mb-1">Assigned Sales Agent (Representative)</label>
+                  <select id="m-party-agent" class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white">
+                    <option value="">-- Direct Account (No Agent) --</option>
+                    ${appState.agents.map(a => `<option value="${a.id}">${a.name} (${a.code})</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label class="text-[11px] font-semibold text-zinc-600 block mb-1">Credit Limit (₹)</label>
+                  <input type="number" id="m-party-credit" value="1000000" min="0" step="50000" class="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono-code" />
+                </div>
+                <button type="submit" class="w-full py-2 rounded-xl bg-zinc-950 text-white font-semibold">Save Buyer Party</button>
+              </form>
+
+              <div class="lg:col-span-2 bg-white rounded-2xl border border-zinc-200/80 overflow-hidden">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold text-zinc-500 uppercase">
+                      <th class="py-3 px-4">Party &amp; Code</th>
+                      <th class="py-3 px-3">City &amp; Gmail</th>
+                      <th class="py-3 px-3">Assigned Sales Agent</th>
+                      <th class="py-3 px-4 text-right">Credit Limit</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-zinc-100">
+                    ${appState.parties.map(p => {
+                      const ag = appState.agents.find(a => a.id === p.agentId);
+                      return `
+                        <tr>
+                          <td class="py-3 px-4">
+                            <div class="font-bold text-zinc-950">${p.name}</div>
+                            <span class="font-mono-code text-[11px] text-indigo-600 font-bold">${p.code}</span>
+                          </td>
+                          <td class="py-3 px-3">
+                            <div>${p.city}</div>
+                            <div class="text-[11px] text-zinc-500">${p.email}</div>
+                          </td>
+                          <td class="py-3 px-3">
+                            ${ag ? `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold">${ag.name}</span>` : `<span class="text-zinc-400">Direct</span>`}
+                          </td>
+                          <td class="py-3 px-4 text-right font-mono-code font-bold">${formatINR(p.creditLimit || 0)}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+
+          ${appState.masterSubTab === 'agents' ? `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <form onsubmit="event.preventDefault(); submitNewAgentMaster();" class="bg-white p-4 rounded-2xl border border-zinc-200/80 space-y-3 text-xs h-fit">
+                <h3 class="font-bold text-sm text-zinc-950">Register Sales Agent</h3>
+                <input type="text" id="m-agent-name" required placeholder="Agent / Agency Name *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input type="text" id="m-agent-code" required placeholder="Code (e.g. AGT-DEL) *" class="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono-code uppercase" />
+                  <input type="number" id="m-agent-comm" step="0.25" value="2.5" placeholder="Comm %" class="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono-code" />
+                </div>
+                <input type="text" id="m-agent-territory" required placeholder="Territory / Region *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <input type="email" id="m-agent-email" required placeholder="Agent Portal Gmail *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <button type="submit" class="w-full py-2 rounded-xl bg-indigo-600 text-white font-semibold">Save Sales Agent</button>
+              </form>
+
+              <div class="lg:col-span-2 bg-white rounded-2xl border border-zinc-200/80 overflow-hidden">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold text-zinc-500 uppercase">
+                      <th class="py-3 px-4">Sales Representative</th>
+                      <th class="py-3 px-3">Territory &amp; Gmail</th>
+                      <th class="py-3 px-3">Assigned Parties</th>
+                      <th class="py-3 px-4 text-right">Commission</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-zinc-100">
+                    ${appState.agents.map(a => {
+                      const assigned = appState.parties.filter(p => p.agentId === a.id);
+                      return `
+                        <tr>
+                          <td class="py-3 px-4">
+                            <div class="font-bold text-zinc-950">${a.name}</div>
+                            <span class="font-mono-code text-[11px] text-indigo-600 font-bold">${a.code}</span>
+                          </td>
+                          <td class="py-3 px-3">
+                            <div>${a.territory}</div>
+                            <div class="text-[11px] text-zinc-500">${a.email}</div>
+                          </td>
+                          <td class="py-3 px-3">
+                            ${assigned.length ? assigned.map(p => `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded bg-zinc-100 font-semibold">${p.code}</span>`).join('') : '<span class="text-zinc-400">None mapped</span>'}
+                          </td>
+                          <td class="py-3 px-4 text-right font-mono-code font-bold text-emerald-700">${a.commissionPct}%</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+
+          ${appState.masterSubTab === 'items' ? `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <form onsubmit="event.preventDefault(); submitNewItemMaster();" class="bg-white p-4 rounded-2xl border border-zinc-200/80 space-y-3 text-xs h-fit">
+                <h3 class="font-bold text-sm text-zinc-950">Add Fabric / Yarn Quality</h3>
+                <input type="text" id="m-item-name" required placeholder="Quality Name *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <div class="grid grid-cols-2 gap-2">
+                  <input type="text" id="m-item-sku" required placeholder="SKU Code *" class="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono-code uppercase" />
+                  <input type="text" id="m-item-gsm" placeholder="GSM (e.g. 120 GSM)" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <select id="m-item-unit" class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white">
+                    ${appState.units.map(u => `<option value="${u.symbol}">${u.name} (${u.symbol})</option>`).join('')}
+                  </select>
+                  <input type="number" id="m-item-rate" required min="1" placeholder="Base Rate ₹ *" class="w-full px-3 py-2 rounded-xl border border-zinc-300 font-mono-code" />
+                </div>
+                <button type="submit" class="w-full py-2 rounded-xl bg-zinc-950 text-white font-semibold">Save Quality</button>
+              </form>
+              <div class="lg:col-span-2 bg-white rounded-2xl border border-zinc-200/80 overflow-hidden">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold text-zinc-500 uppercase">
+                      <th class="py-3 px-4">SKU</th>
+                      <th class="py-3 px-3">Fabric Quality</th>
+                      <th class="py-3 px-3">GSM / Unit</th>
+                      <th class="py-3 px-4 text-right">Base Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-zinc-100">
+                    ${appState.items.map(i => `
+                      <tr>
+                        <td class="py-3 px-4 font-mono-code font-bold">${i.sku}</td>
+                        <td class="py-3 px-3 font-semibold text-zinc-900">${i.name}</td>
+                        <td class="py-3 px-3 text-zinc-500">${i.gsm || '-'} • ${i.unit}</td>
+                        <td class="py-3 px-4 text-right font-mono-code font-bold">${formatINR(i.baseRate)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+
+          ${appState.masterSubTab === 'transports' ? `
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <form onsubmit="event.preventDefault(); submitNewTransportMaster();" class="bg-white p-4 rounded-2xl border border-zinc-200/80 space-y-3 text-xs h-fit">
+                <h3 class="font-bold text-sm text-zinc-950">Add Transport Carrier</h3>
+                <input type="text" id="m-trn-name" required placeholder="Transporter Name *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <input type="text" id="m-trn-hub" required placeholder="Route / Hub Coverage *" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <input type="text" id="m-trn-contact" placeholder="Booking Desk Phone" class="w-full px-3 py-2 rounded-xl border border-zinc-300" />
+                <button type="submit" class="w-full py-2 rounded-xl bg-zinc-950 text-white font-semibold">Save Transporter</button>
+              </form>
+              <div class="lg:col-span-2 bg-white rounded-2xl border border-zinc-200/80 overflow-hidden">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold text-zinc-500 uppercase">
+                      <th class="py-3 px-4">Carrier Name</th>
+                      <th class="py-3 px-3">Corridor / Hub</th>
+                      <th class="py-3 px-4 text-right">Booking Helpline</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-zinc-100">
+                    ${appState.transports.map(t => `
+                      <tr>
+                        <td class="py-3 px-4 font-bold text-zinc-900">${t.name}</td>
+                        <td class="py-3 px-3 text-zinc-600">${t.hub}</td>
+                        <td class="py-3 px-4 text-right font-mono-code">${t.contact || '-'}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ` : ''}
+
+          ${appState.masterSubTab === 'units' ? `
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200/80 space-y-3 text-xs max-w-xl">
+              <h3 class="font-bold text-sm">Textile Measurement Units</h3>
+              <form onsubmit="event.preventDefault(); submitNewUnitMaster();" class="flex gap-2">
+                <input type="text" id="m-unit-name" required placeholder="Unit Name (e.g. Bales)" class="flex-1 px-3 py-2 rounded-xl border border-zinc-300" />
+                <input type="text" id="m-unit-sym" required placeholder="Symbol (e.g. Bale)" class="w-28 px-3 py-2 rounded-xl border border-zinc-300" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-zinc-950 text-white font-semibold">Add</button>
+              </form>
+              <div class="flex flex-wrap gap-2 pt-2">
+                ${appState.units.map(u => `<span class="px-3 py-1.5 rounded-xl bg-zinc-100 font-semibold">${u.name} (${u.symbol})</span>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${appState.masterSubTab === 'groups' ? `
+            <div class="bg-white p-4 rounded-2xl border border-zinc-200/80 space-y-3 text-xs max-w-xl">
+              <h3 class="font-bold text-sm">Weave &amp; Fabric Category Groups</h3>
+              <form onsubmit="event.preventDefault(); submitNewGroupMaster();" class="flex gap-2">
+                <input type="text" id="m-grp-name" required placeholder="Group Name (e.g. Khadi & Handspun)" class="flex-1 px-3 py-2 rounded-xl border border-zinc-300" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-zinc-950 text-white font-semibold">Add Group</button>
+              </form>
+              <div class="space-y-1.5 pt-2">
+                ${appState.itemGroups.map(g => `<div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 font-semibold">${g.name}</div>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function submitNewPartyMaster() {
+      const name = document.getElementById('m-party-name').value.trim();
+      const code = document.getElementById('m-party-code').value.trim().toUpperCase();
+      const city = document.getElementById('m-party-city').value.trim();
+      const email = document.getElementById('m-party-email').value.trim().toLowerCase();
+      const gstin = document.getElementById('m-party-gstin').value.trim().toUpperCase();
+      const agentId = document.getElementById('m-party-agent').value;
+      const creditLimit = Number(document.getElementById('m-party-credit').value || 1000000);
+      appState.parties.push({ id: 'pty-' + Date.now(), name, code, city, email, gstin, agentId, creditLimit });
+      saveState();
+      showToast(`Added Buyer Party: ${name}`);
+      renderApp();
+    }
+
+    function submitNewAgentMaster() {
+      const name = document.getElementById('m-agent-name').value.trim();
+      const code = document.getElementById('m-agent-code').value.trim().toUpperCase();
+      const commissionPct = Number(document.getElementById('m-agent-comm').value || 2);
+      const territory = document.getElementById('m-agent-territory').value.trim();
+      const email = document.getElementById('m-agent-email').value.trim().toLowerCase();
+      appState.agents.push({ id: 'agt-' + Date.now(), name, code, commissionPct, territory, email });
+      saveState();
+      showToast(`Registered Sales Agent: ${name}`);
+      renderApp();
+    }
+
+    function submitNewItemMaster() {
+      const name = document.getElementById('m-item-name').value.trim();
+      const sku = document.getElementById('m-item-sku').value.trim().toUpperCase();
+      const gsm = document.getElementById('m-item-gsm').value.trim();
+      const unit = document.getElementById('m-item-unit').value;
+      const baseRate = Number(document.getElementById('m-item-rate').value || 100);
+      appState.items.push({ id: 'itm-' + Date.now(), name, sku, gsm, unit, baseRate });
+      saveState();
+      showToast(`Added Quality: ${name}`);
+      renderApp();
+    }
+
+    function submitNewTransportMaster() {
+      const name = document.getElementById('m-trn-name').value.trim();
+      const hub = document.getElementById('m-trn-hub').value.trim();
+      const contact = document.getElementById('m-trn-contact').value.trim();
+      appState.transports.push({ id: 'trn-' + Date.now(), name, hub, contact });
+      saveState();
+      showToast(`Added Transporter: ${name}`);
+      renderApp();
+    }
+
+    function submitNewUnitMaster() {
+      const name = document.getElementById('m-unit-name').value.trim();
+      const symbol = document.getElementById('m-unit-sym').value.trim();
+      appState.units.push({ id: 'u-' + Date.now(), name, symbol });
+      saveState();
+      showToast(`Added Unit: ${name}`);
+      renderApp();
+    }
+
+    function submitNewGroupMaster() {
+      const name = document.getElementById('m-grp-name').value.trim();
+      appState.itemGroups.push({ id: 'grp-' + Date.now(), name });
+      saveState();
+      showToast(`Added Group: ${name}`);
+      renderApp();
+    }
+
+    // =========================================================================
+    // 15. CRM TICKETS DESK (LEDGER, LR COPY, GST INVOICE REQUESTS)
+    // =========================================================================
+    function renderAdminTicketsTab() {
+      return `
+        <div class="space-y-3.5">
+          <div class="bg-white p-4 rounded-2xl border border-zinc-200/80 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-zinc-950">CRM Document &amp; Accounts Desk</h3>
+              <p class="text-xs text-zinc-500">Requests raised by Sales Agents &amp; Buyer Portals for Ledger Statements, LR Copies, and GST Invoices.</p>
+            </div>
+            <span class="font-mono-code text-xs font-bold px-3 py-1 rounded-full bg-zinc-100">${appState.tickets.length} Total Tickets</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            ${appState.tickets.map(t => {
+              const party = appState.parties.find(p => p.id === t.partyId);
+              return `
+                <div class="bg-white p-4 rounded-2xl border border-zinc-200/80 space-y-3 text-xs">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-mono-code font-bold text-indigo-600">${t.ticketNo}</span>
+                        <span class="px-2 py-0.5 rounded bg-zinc-100 font-semibold text-zinc-700">${t.category}</span>
+                        ${t.orderRef ? `<span class="font-mono-code text-[11px] text-zinc-500">• ${t.orderRef}</span>` : ''}
+                      </div>
+                      <h4 class="font-bold text-sm text-zinc-950 mt-1.5">${t.subject}</h4>
+                      <p class="text-[11px] text-zinc-500">Party: <strong>${party ? party.name : 'Buyer'}</strong> • By ${t.raisedByName} (${t.createdAt})</p>
+                    </div>
+                    <select onchange="updateTicketStatus('${t.id}', this.value)" class="px-2.5 py-1 rounded-lg border border-zinc-300 font-semibold text-[11px] ${t.status === 'Resolved' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}">
+                      <option value="Open" ${t.status === 'Open' ? 'selected' : ''}>Open</option>
+                      <option value="In Progress" ${t.status === 'In Progress' ? 'selected' : ''}>In Progress</option>
+                      <option value="Resolved" ${t.status === 'Resolved' ? 'selected' : ''}>Resolved</option>
+                    </select>
+                  </div>
+
+                  <p class="text-zinc-700 bg-zinc-50 p-2.5 rounded-xl">${t.description || 'No additional notes.'}</p>
+
+                  <div class="space-y-1.5 max-h-32 overflow-y-auto">
+                    ${(t.replies || []).map(r => `
+                      <div class="p-2 rounded-lg ${r.role === 'admin' ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-800'}">
+                        <span class="font-bold">${r.sender}:</span> ${r.text}
+                      </div>
+                    `).join('')}
+                  </div>
+
+                  <form onsubmit="event.preventDefault(); replyToTicket('${t.id}', this.querySelector('input').value); this.querySelector('input').value='';" class="flex gap-2">
+                    <input type="text" required placeholder="Reply with Ledger/LR/Invoice status..." class="flex-1 px-3 py-1.5 rounded-xl border border-zinc-300" />
+                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-zinc-950 text-white font-semibold">Reply</button>
+                  </form>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function openNewTicketModal() {
+      const modal = document.getElementById('new-ticket-modal');
+      if (!modal) return;
+
+      const wrap = document.getElementById('ticket-party-selector-wrap');
+      let parties = appState.parties;
+      if (appState.role === 'agent') {
+        parties = appState.parties.filter(p => p.agentId === appState.authenticatedAgentId);
+      } else if (appState.role === 'party') {
+        parties = appState.parties.filter(p => p.id === appState.authenticatedPartyId);
+      }
+
+      wrap.innerHTML = `
+        <label class="font-semibold text-zinc-700 block mb-1">Buyer Party *</label>
+        <select id="ticket-party-input" required class="w-full px-3 py-2 rounded-xl border border-zinc-300 bg-white font-semibold">
+          ${parties.map(p => `<option value="${p.id}">${p.name} (${p.code})</option>`).join('')}
+        </select>
+      `;
+
+      const allowedPartyIds = parties.map(p => p.id);
+      const relevantOrders = appState.orders.filter(o => allowedPartyIds.includes(o.partyId));
+      const ordSel = document.getElementById('ticket-order-ref-input');
+      ordSel.innerHTML = `<option value="">-- General Account Request --</option>` +
+        relevantOrders.map(o => `<option value="${o.globalSerial}">${o.globalSerial} (${o.partySerial})</option>`).join('');
+
+      document.getElementById('ticket-subject-input').value = '';
+      document.getElementById('ticket-desc-input').value = '';
+      modal.classList.remove('hidden');
+    }
+
+    function closeNewTicketModal() {
+      document.getElementById('new-ticket-modal')?.classList.add('hidden');
+    }
+
+    function submitNewTicket() {
+      const partyId = document.getElementById('ticket-party-input')?.value;
+      const category = document.getElementById('ticket-category-input')?.value;
+      const orderRef = document.getElementById('ticket-order-ref-input')?.value || '';
+      const subject = document.getElementById('ticket-subject-input')?.value.trim();
+      const description = document.getElementById('ticket-desc-input')?.value.trim();
+
+      let raisedByName = 'Buyer';
+      if (appState.role === 'agent') {
+        const ag = appState.agents.find(a => a.id === appState.authenticatedAgentId);
+        raisedByName = ag ? `${ag.name} (Agent)` : 'Sales Agent';
+      } else if (appState.role === 'party') {
+        const pt = appState.parties.find(p => p.id === appState.authenticatedPartyId);
+        raisedByName = pt ? pt.name : 'Client Portal';
+      }
+
+      const ticketNo = `CRM-${101 + appState.tickets.length}`;
+      appState.tickets.unshift({
+        id: 'tkt-' + Date.now(),
+        ticketNo,
+        partyId,
+        orderRef,
+        category,
+        subject,
+        description,
+        status: 'Open',
+        raisedByRole: appState.role,
+        raisedByName,
+        createdAt: formatCurrentTimestamp(),
+        replies: [{ sender: raisedByName, role: appState.role, text: description || subject, time: formatCurrentTimestamp() }]
+      });
+
+      saveState();
+      closeNewTicketModal();
+      showToast(`Ticket ${ticketNo} submitted to Accounts & Dispatch Desk!`);
+      renderApp();
+    }
+
+    function updateTicketStatus(ticketId, status) {
+      const t = appState.tickets.find(x => x.id === ticketId);
+      if (!t) return;
+      t.status = status;
+      saveState();
+      showToast(`${t.ticketNo} marked as ${status}`);
+      renderApp();
+    }
+
+    function replyToTicket(ticketId, text) {
+      const t = appState.tickets.find(x => x.id === ticketId);
+      if (!t || !text.trim()) return;
+      t.replies.push({
+        sender: 'Operations Desk',
+        role: 'admin',
+        text: text.trim(),
+        time: formatCurrentTimestamp()
+      });
+      if (t.status === 'Open') t.status = 'In Progress';
+      saveState();
+      renderApp();
+    }
+
+    // =========================================================================
+    // 16. UTILITIES, CSV EXPORT & KEYBOARD SHORTCUTS
+    // =========================================================================
+    function toggleHeaderMoreMenu() {
+      const menu = document.getElementById('header-more-menu');
+      if (menu) menu.classList.toggle('hidden');
+    }
+
+    function toggleShortcutHelpModal(show) {
+      const modal = document.getElementById('shortcuts-modal');
+      if (!modal) return;
+      if (typeof show === 'boolean') modal.classList.toggle('hidden', !show);
+      else modal.classList.toggle('hidden');
+    }
+
+    function confirmResetDemoData() {
+      document.getElementById('reset-confirm-modal')?.classList.remove('hidden');
+    }
+
+    function closeConfirmResetModal() {
+      document.getElementById('reset-confirm-modal')?.classList.add('hidden');
+    }
+
+    function executeResetDemoData() {
+      localStorage.removeItem(STORAGE_KEY);
+      appState.authenticatedAgentId = null;
+      appState.authenticatedPartyId = null;
+      appState.selectedOrderId = null;
+      appState.searchQuery = '';
+      appState.statusFilter = 'ALL';
+      appState.partyFilter = 'ALL';
+      loadState();
+      closeConfirmResetModal();
+      showToast('Demo data restored to clean defaults.');
+      renderApp();
+    }
+
+    function exportOrdersCSV() {
+      const headers = ['GlobalSerial', 'PartySerial', 'Date', 'BuyerParty', 'Status', 'Stage', 'OrderedQty', 'DispatchedQty', 'InvoiceNo', 'LRNo', 'GrandTotal'];
+      const rows = appState.orders.map(o => {
+        const p = appState.parties.find(x => x.id === o.partyId);
+        const m = getOrderMetrics(o);
+        return [o.globalSerial, o.partySerial, o.date, `"${p ? p.name : ''}"`, o.status, `"${o.productionStage || ''}"`, m.orderedQty, m.dispatchedQty, o.invoiceNumber || '', o.lrNumber || '', m.grandTotal].join(',');
+      });
+      const csv = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `THAKUR_HANDLOOM_Orders_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported Sales Orders CSV!');
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target && e.target.tagName) || '';
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      if (e.key === 'Escape') {
+        closeOrderDrawer();
+        closeNewOrderModal();
+        closeNewTicketModal();
+        toggleShortcutHelpModal(false);
+        closeConfirmResetModal();
+        toggleQuickEntryHelper(false);
+        return;
+      }
+
+      if (isTyping) return;
+
+      if (e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        openNewOrderModal();
+      } else if (e.key.toLowerCase() === 'q') {
+        e.preventDefault();
+        const qInput = document.getElementById('quick-entry-input');
+        if (qInput) {
+          qInput.focus();
+          toggleQuickEntryHelper(true);
+        }
+      } else if (e.key === '/') {
+        e.preventDefault();
+        document.getElementById('admin-search-input')?.focus();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        toggleShortcutHelpModal();
+      } else if (appState.role === 'admin' && ['1', '2', '3', '4'].includes(e.key)) {
+        const tabMap = { '1': 'orders', '2': 'waiting', '3': 'masters', '4': 'tickets' };
+        setAdminTab(tabMap[e.key]);
+      }
+    });
+
+    // =========================================================================
+    // 17. BOOTSTRAP APPLICATION IMMEDIATELY ON LOAD
+    // =========================================================================
+    function bootThakurHandloom() {
+      loadState();
+      renderApp();
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootThakurHandloom);
+    } else {
+      bootThakurHandloom();
+    }
+    window.onload = bootThakurHandloom;
+  </script>
+</body>
+</html>

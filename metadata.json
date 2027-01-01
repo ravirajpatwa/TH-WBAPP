@@ -1,0 +1,8 @@
+{
+  "name": "Thakur Handloom — OrderBook",
+  "description": "Minimal Zoho Books-inspired Sales Order Management workspace with dual Global & Partywise order numbering, Itemwise Waiting List, circular fulfillment progress rings, Gemini Quick Typing dialogue box, and a Gmail-only Client Portal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
